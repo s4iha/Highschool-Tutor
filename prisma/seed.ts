@@ -17,7 +17,7 @@ const prisma = new PrismaClient({ adapter });
 async function main() {
   console.log("🌱 Starting HighSchool Tutor database seeding...");
 
-  const adminEmail = process.env.ADMIN_EMAIL || "admin@highschooltutor.ph";
+  const adminEmail = (process.env.ADMIN_EMAIL || "admin@highschooltutor.ph").trim().toLowerCase();
   const adminPassword = process.env.ADMIN_PASSWORD || "Admin2026!";
   const passwordHash = await bcrypt.hash(adminPassword, 10);
 
@@ -36,7 +36,7 @@ async function main() {
       emailVerified: true,
       roles: {
         create: {
-          role: AppRole.ADMIN,
+          role: AppRole.SUPER_ADMIN,
         },
       },
       profile: {
@@ -52,18 +52,18 @@ async function main() {
     },
   });
 
-  // Ensure Admin Role exists
+  // Ensure Super Admin Role exists
   await prisma.userRole.upsert({
     where: {
       userId_role: {
         userId: admin.id,
-        role: AppRole.ADMIN,
+        role: AppRole.SUPER_ADMIN,
       },
     },
     update: {},
     create: {
       userId: admin.id,
-      role: AppRole.ADMIN,
+      role: AppRole.SUPER_ADMIN,
     },
   });
 

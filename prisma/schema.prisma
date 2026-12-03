@@ -11,19 +11,21 @@ datasource db {
 // -----------------------------------------------------------------------------
 
 enum AppRole {
+  SUPER_ADMIN
   ADMIN
   STUDENT
 }
 
 model User {
-  id            String    @id @default(cuid())
-  name          String
-  email         String    @unique
-  emailVerified Boolean   @default(false)
-  image         String?
-  passwordHash  String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id              String    @id @default(cuid())
+  name            String
+  email           String    @unique
+  emailVerified   Boolean   @default(false)
+  termsAcceptedAt DateTime?
+  image           String?
+  passwordHash    String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   // Better Auth Relations
   sessions      Session[]
@@ -89,6 +91,37 @@ model Verification {
   updatedAt  DateTime? @updatedAt
 
   @@map("verification")
+}
+
+model AuthRateLimit {
+  key         String    @id
+  count       Int       @default(0)
+  windowStart DateTime  @default(now())
+  lockedUntil DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  @@index([windowStart])
+  @@map("auth_rate_limits")
+}
+
+model RbacAuditLog {
+  id           String   @id @default(cuid())
+  actorId      String
+  actorEmail   String
+  targetUserId String
+  targetEmail  String
+  action       String
+  previousRole AppRole
+  newRole      AppRole
+  reason       String?
+  ipAddress    String?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([targetUserId])
+  @@index([actorId])
+  @@index([action])
+  @@map("rbac_audit_logs")
 }
 
 model UserRole {

@@ -7,7 +7,7 @@ import { AppRole } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 async function main() {
-  const adminEmail = process.env.ADMIN_EMAIL || "admin@highschooltutor.ph";
+  const adminEmail = (process.env.ADMIN_EMAIL || "admin@highschooltutor.ph").trim().toLowerCase();
   const adminPassword = process.env.ADMIN_PASSWORD || "Admin2026!";
   const resetPassword = process.argv.includes("--reset-password");
 
@@ -31,7 +31,7 @@ async function main() {
         passwordHash,
         roles: {
           create: {
-            role: AppRole.ADMIN,
+            role: AppRole.SUPER_ADMIN,
           },
         },
         profile: {
@@ -65,18 +65,18 @@ async function main() {
       console.log(`🔑 Admin password updated/reset.`);
     }
 
-    // Ensure ADMIN role exists in user_roles
-    const hasAdminRole = existingUser.roles.some((r) => r.role === AppRole.ADMIN);
-    if (!hasAdminRole) {
+    // Ensure SUPER_ADMIN role exists in user_roles
+    const hasSuperAdminRole = existingUser.roles.some((r) => r.role === AppRole.SUPER_ADMIN);
+    if (!hasSuperAdminRole) {
       await prisma.userRole.create({
         data: {
           userId,
-          role: AppRole.ADMIN,
+          role: AppRole.SUPER_ADMIN,
         },
       });
-      console.log(`🛡️ Attached ADMIN role to user.`);
+      console.log(`🛡️ Attached SUPER_ADMIN role to user.`);
     } else {
-      console.log(`🛡️ User already has ADMIN role.`);
+      console.log(`🛡️ User already has SUPER_ADMIN role.`);
     }
 
     // Ensure profile exists and hasOnboarded is true
@@ -122,7 +122,7 @@ async function main() {
   console.log(`⚙️ AdminConfig verified (Pricing: ₱${config.monthlyPricePhp}/mo, ₱${config.annualPricePhp}/yr).`);
   console.log(`🎉 Administrator provisioned successfully:`);
   console.log(`   Email: ${adminEmail}`);
-  console.log(`   Role:  ADMIN`);
+  console.log(`   Role:  SUPER_ADMIN`);
   process.exit(0);
 }
 
