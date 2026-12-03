@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/features/auth/lib/session";
+import { isAdminRole } from "@/features/auth/lib/rbac";
 import { SUBJECT_BY_SLUG } from "@/features/curriculum/utils/curriculum-data";
 import { canAccessLesson, getTrialStatus } from "@/features/curriculum/utils/tier-guardrails";
 import { QuizRunner } from "@/features/curriculum/components/QuizRunner";
@@ -46,7 +47,7 @@ export default async function LessonQuizPage({ params, searchParams }: QuizPageP
 
   // Server-side paywall security guardrail: enforce lesson tier access
   const sessionUser = await getCurrentUser();
-  const isAdmin = sessionUser?.role === "ADMIN";
+  const isAdmin = isAdminRole(sessionUser?.role);
   let isSubscribed = isAdmin;
   if (!isSubscribed && sessionUser?.id) {
     const activeSub = await prisma.subscription.findFirst({

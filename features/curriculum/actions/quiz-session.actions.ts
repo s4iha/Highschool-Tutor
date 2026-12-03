@@ -2,6 +2,7 @@
 
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/features/auth/lib/session";
+import { isAdminRole } from "@/features/auth/lib/rbac";
 import { SUBJECT_BY_SLUG } from "../utils/curriculum-data";
 import { canAccessLesson, getTrialStatus } from "../utils/tier-guardrails";
 import { getQuizAction, recordQuizAttemptAction } from "./curriculum.actions";
@@ -68,7 +69,7 @@ export async function createQuizSessionAction(input: CreateQuizSessionInput): Pr
 
     // 2. Validate Mode and Clamp Allowed Question Counts dynamically from AdminConfig
     const requestedMode = input.mode === "exam" ? "exam" : "study";
-    if (requestedMode === "exam" && !isSubscribed && sessionUser?.role !== "ADMIN") {
+    if (requestedMode === "exam" && !isSubscribed && !isAdminRole(sessionUser?.role)) {
       return {
         success: false,
         error: "EXAM_MODE_LOCKED",

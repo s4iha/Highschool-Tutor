@@ -23,6 +23,7 @@ import type { Subject, Lesson } from "../types/curriculum.types";
 import { getLessonsAction, getSubjectProgressAction } from "../actions/curriculum.actions";
 import { canAccessLesson, getTrialStatus } from "../utils/tier-guardrails";
 import { useUser } from "@/features/auth/hooks/useUser";
+import { isAdminRole } from "@/features/auth/lib/rbac";
 import { usePublicConfigQuery } from "@/features/settings";
 import { useUpgradeModalStore } from "@/shared/hooks/useUpgradeModalStore";
 import { cn } from "@/lib/utils";
@@ -70,7 +71,7 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
   const { openUpgradeModal } = useUpgradeModalStore();
   const { user } = useUser();
   const effectiveIsSubscribed = React.useMemo(() => {
-    return isSubscribed || user?.role === "ADMIN" || user?.subscription?.status === "ACTIVE";
+    return isSubscribed || isAdminRole(user?.role) || user?.subscription?.status === "ACTIVE";
   }, [isSubscribed, user?.role, user?.subscription?.status]);
 
   React.useEffect(() => {

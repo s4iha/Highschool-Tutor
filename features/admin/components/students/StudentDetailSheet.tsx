@@ -10,6 +10,7 @@ import {
   Clock,
   BookOpen,
   Award,
+  ShieldCheck,
 } from "lucide-react";
 import {
   Sheet,
@@ -25,6 +26,10 @@ import {
   useUpdateSubscriptionMutation,
   useAdminSettingsQuery,
 } from "../../hooks/useAdminPortal";
+import { useUser } from "@/features/auth/hooks/useUser";
+import { isSuperAdminRole, type RoleLevel } from "@/features/auth/lib/rbac";
+import { useUpdateUserRoleMutation } from "../../hooks/useAdminRbac";
+import { RoleChangeConfirmDialog } from "../team/RoleChangeConfirmDialog";
 
 interface StudentDetailSheetProps {
   student: StudentItem | null;
@@ -37,12 +42,19 @@ export function StudentDetailSheet({
   open,
   onOpenChange,
 }: StudentDetailSheetProps) {
+  const { user: currentUser } = useUser();
+  const isSuperAdmin = isSuperAdminRole(currentUser?.role);
   const updateSubscription = useUpdateSubscriptionMutation();
+  const updateRole = useUpdateUserRoleMutation();
   const { data: settings } = useAdminSettingsQuery();
+  const [pendingRole, setPendingRole] = React.useState<RoleLevel | null>(null);
   const annualPrice = settings?.annualPricePhp ?? 2999;
   const monthlyPrice = settings?.monthlyPricePhp ?? 299;
 
   if (!student) return null;
+
+  const currentRole: RoleLevel = student.role ?? "STUDENT";
+  const isSelf = currentUser?.id === student.id;
 
   const isActive = student.subscriptionStatus === "ACTIVE";
   const isPending = student.subscriptionStatus === "PENDING";
@@ -215,8 +227,85 @@ export function StudentDetailSheet({
               )}
             </div>
           </div>
+
+          {/* SUPER_ADMIN-only Role & Access Management */}
+          {isSuperAdmin && (
+            <div className="space-y-3 pt-4 border-t border-border/40">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                  <ShieldCheck className="size-3.5 text-primary" />
+                  <span>Role &amp; Access Control</span>
+                </h4>
+                <Badge variant="outline" className="text-[10px] font-mono">
+                  {currentRole}
+                </Badge>
+              </div>
+              {isSelf ? (
+                <p className="text-[11px] text-muted-foreground">
+                  You cannot modify your own Super Admin role.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {currentRole !== "ADMIN" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setPendingRole("ADMIN")}
+                      className="rounded-xl text-xs flex-1"
+                    >
+                      {currentRole === "SUPER_ADMIN" ? "Demote to Admin" : "Promote to Admin"}
+                    </Button>
+                  )}
+                  {currentRole !== "SUPER_ADMIN" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setPendingRole("SUPER_ADMIN")}
+                      className="rounded-xl text-xs flex-1"
+                    >
+                      Promote to Super Admin
+                    </Button>
+                  )}
+                  {currentRole !== "STUDENT" && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setPendingRole("STUDENT")}
+                      className="rounded-xl text-xs text-destructive hover:text-destructive hover:bg-destructive/10 w-full"
+                    >
+                      Revoke Admin (Set Student)
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </SheetContent>
+
+      {pendingRole && (
+        <RoleChangeConfirmDialog
+          open={Boolean(pendingRole)}
+          onOpenChange={(isOpen) => !isOpen && setPendingRole(null)}
+          targetName={student.name}
+          targetEmail={student.email}
+          currentRole={currentRole}
+          newRole={pendingRole}
+          isPending={updateRole.isPending}
+          onConfirm={(reason) => {
+            updateRole.mutate(
+              {
+                targetUserId: student.id,
+                targetRole: pendingRole,
+                reason,
+              },
+              {
+                onSuccess: () => setPendingRole(null),
+              }
+            );
+          }}
+        />
+      )}
     </Sheet>
   );
 }

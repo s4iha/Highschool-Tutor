@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runAsAdmin } from "@/lib/prisma";
+import { requireAdmin } from "@/features/auth/lib/rbac-server";
 
 export async function GET(req: NextRequest) {
+  const auth = await requireAdmin();
+  if (auth.response) return auth.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const subjectSlug = searchParams.get("subjectSlug") || "";

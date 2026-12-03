@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/features/auth/lib/session";
+import { isAdminRole } from "@/features/auth/lib/rbac";
 import { SUBJECT_BY_SLUG } from "../utils/curriculum-data";
 import {
   generateLessonsForSubject,
@@ -162,7 +163,7 @@ export async function ensureSubjectEnrolledAction(subjectSlug: string): Promise<
       adminConfig?.trialDurationDays ?? 30,
       sessionUser.subscription
     );
-    const isAdmin = sessionUser.role === "ADMIN";
+    const isAdmin = isAdminRole(sessionUser.role);
 
     if (!canAccessSubject(enrolledSlugs, subjectSlug, isSubscribed || isAdmin, maxTrialSubjects, trialStatus.isTrialActive, trialStatus.isExpired)) {
       return {
@@ -294,7 +295,7 @@ export async function askTutorAction(rawInput: unknown): Promise<{
     const sessionUser = await getCurrentUser();
 
     // Enforce 30-Day Trial Hard Gate for AI Tutoring
-    if (sessionUser?.id && sessionUser.role !== "ADMIN") {
+    if (sessionUser?.id && !isAdminRole(sessionUser.role)) {
       const activeSub = await prisma.subscription.findFirst({
         where: {
           userId: sessionUser.id,

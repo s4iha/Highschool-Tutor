@@ -34,6 +34,7 @@ export interface StudentItem {
   id: string;
   name: string;
   email: string;
+  role?: "SUPER_ADMIN" | "ADMIN" | "STUDENT";
   gradeLevel: string;
   school: string;
   subscriptionStatus: "ACTIVE" | "TRIAL" | "PENDING" | "EXPIRED";

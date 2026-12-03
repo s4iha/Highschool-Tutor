@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/lib/session";
+import { isAdminRole } from "@/features/auth/lib/rbac";
 import { buildPageMetadata } from "@/features/seo";
 import {
   HeroSection,
@@ -25,7 +26,7 @@ export const metadata = buildPageMetadata({
 export default async function HomePage() {
   const user = await getCurrentUser();
   if (user) {
-    if (user.role === "ADMIN") {
+    if (isAdminRole(user.role)) {
       redirect("/admin");
     }
     redirect("/dashboard");

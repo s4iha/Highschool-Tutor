@@ -12,9 +12,12 @@ import {
   Settings,
   GraduationCap,
   BookOpen,
+  ShieldCheck,
   X,
 } from "lucide-react";
 import { useAdminSidebarStore } from "../hooks/useAdminSidebarStore";
+import { useUser } from "@/features/auth/hooks/useUser";
+import { isSuperAdminRole } from "@/features/auth/lib/rbac";
 import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -24,36 +27,49 @@ export const NAV_ITEMS = [
     href: "/admin",
     icon: LayoutDashboard,
     exact: true,
+    superAdminOnly: false,
   },
   {
     title: "Students & Subs",
     href: "/admin/students",
     icon: Users,
     exact: false,
+    superAdminOnly: false,
   },
   {
     title: "Lesson Directory",
     href: "/admin/lessons",
     icon: BookOpen,
     exact: false,
+    superAdminOnly: false,
   },
   {
     title: "Quiz Config",
     href: "/admin/quiz-config",
     icon: FileQuestion,
     exact: false,
+    superAdminOnly: false,
   },
   {
     title: "Announcements",
     href: "/admin/announcements",
     icon: Megaphone,
     exact: false,
+    superAdminOnly: false,
+  },
+  {
+    title: "Team & Roles",
+    href: "/admin/team",
+    icon: ShieldCheck,
+    exact: false,
+    superAdminOnly: true,
   },
   {
     title: "Pricing & Guardrails",
     href: "/admin/settings",
     icon: Settings,
     exact: false,
+    superAdminOnly: true,
   },
 ];
 
@@ -64,6 +80,11 @@ interface AdminSidebarProps {
 export function AdminSidebar({ isMobile = false }: AdminSidebarProps) {
   const pathname = usePathname();
   const { isCollapsed, setMobileOpen } = useAdminSidebarStore();
+  const { user } = useUser();
+  const isSuperAdmin = isSuperAdminRole(user?.role);
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) => !item.superAdminOnly || isSuperAdmin
+  );
 
   const handleLinkClick = () => {
     if (isMobile) {
@@ -133,7 +154,7 @@ export function AdminSidebar({ isMobile = false }: AdminSidebarProps) {
           </div>
         )}
 
-        {NAV_ITEMS.map((item) => {
+        {visibleNavItems.map((item) => {
           const isActive = item.exact
             ? pathname === item.href
             : pathname.startsWith(item.href);

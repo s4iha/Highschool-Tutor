@@ -20,6 +20,7 @@ import {
   Bot,
 } from "lucide-react";
 import { useUser } from "@/features/auth/hooks/useUser";
+import { isAdminRole } from "@/features/auth/lib/rbac";
 import { useAiPromptsModalStore } from "@/shared/hooks/useAiPromptsModalStore";
 import { useUpgradeModalStore } from "@/shared/hooks/useUpgradeModalStore";
 import type { Subject, QuizQuestion } from "../types/curriculum.types";
@@ -502,7 +503,7 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
       : currentQ.explanation;
   const displayExplanation = formatMathAndUnicode(rawExplanation);
 
-  const isPremiumUser = user?.role === "ADMIN" || user?.subscription?.status === "ACTIVE"; // Admin and subscribed users
+  const isPremiumUser = isAdminRole(user?.role) || user?.subscription?.status === "ACTIVE"; // Admin and subscribed users
 
   return (
     <div className="mx-auto max-w-3xl flex flex-col h-[calc(100dvh-5.5rem)] min-h-[560px] max-h-[880px] pb-2">

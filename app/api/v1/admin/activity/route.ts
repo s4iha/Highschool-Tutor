@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { runAsAdmin } from "@/lib/prisma";
+import { requireAdmin } from "@/features/auth/lib/rbac-server";
 
 export async function GET() {
+  const auth = await requireAdmin();
+  if (auth.response) return auth.response;
+
   try {
     const data = await runAsAdmin(async (tx) => {
       const [recentPayments, recentSubs, recentQuizzes] = await Promise.all([

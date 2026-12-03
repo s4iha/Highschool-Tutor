@@ -3,6 +3,7 @@
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/features/auth/lib/session";
+import { isAdminRole } from "@/features/auth/lib/rbac";
 import { SUBJECT_BY_SLUG } from "../utils/curriculum-data";
 import { generateLessonContentWithGemini } from "../api/gemini-service";
 import { getLessonsAction, ensureSubjectEnrolledAction } from "./curriculum.actions";
@@ -44,7 +45,7 @@ export async function getLessonMaterialAction(
 
     // 0. Enforce 30-Day Trial Hard Gate and Subscription Check
     const sessionUser = await getCurrentUser();
-    if (sessionUser?.id && sessionUser.role !== "ADMIN") {
+    if (sessionUser?.id && !isAdminRole(sessionUser.role)) {
       const activeSub = await prisma.subscription.findFirst({
         where: {
           userId: sessionUser.id,
@@ -184,7 +185,7 @@ export async function getSubjectLessonMaterialsAction(subjectSlug: string) {
 export async function saveLessonMaterialAction(input: z.infer<typeof SaveLessonMaterialSchema>) {
   try {
     const user = await getCurrentUser();
-    if (!user || user.role !== "ADMIN") {
+    if (!user || !isAdminRole(user.role)) {
       return { success: false, error: "Unauthorized: Admin access required" };
     }
 
@@ -231,7 +232,7 @@ export async function generateLessonMaterialAiAction(
 ) {
   try {
     const user = await getCurrentUser();
-    if (!user || user.role !== "ADMIN") {
+    if (!user || !isAdminRole(user.role)) {
       return { success: false, error: "Unauthorized: Admin access required" };
     }
 

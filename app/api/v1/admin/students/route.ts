@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, runAsAdmin } from "@/lib/prisma";
-import { getCurrentUser } from "@/features/auth/lib/session";
 import { StudentSubscriptionUpdateSchema } from "@/features/admin/schemas/adminSchemas";
+import { resolveEffectiveRole } from "@/features/auth/lib/rbac";
+import { requireAdmin } from "@/features/auth/lib/rbac-server";
 
 export async function GET(req: NextRequest) {
+  const auth = await requireAdmin();
+  if (auth.response) return auth.response;
+
   const { searchParams } = new URL(req.url);
   const search = searchParams.get("search") || "";
   const status = searchParams.get("status") || "all";
@@ -35,6 +39,7 @@ export async function GET(req: NextRequest) {
         take: limit,
         include: {
           profile: true,
+          roles: true,
           subscriptions: {
             orderBy: { createdAt: "desc" },
             take: 1,
@@ -71,6 +76,7 @@ export async function GET(req: NextRequest) {
         id: u.id,
         name: u.name || u.profile?.fullName || "Student User",
         email: u.email || "student@school.edu.ph",
+        role: resolveEffectiveRole(u.roles),
         gradeLevel: u.profile?.gradeLevel || "Grade 10",
         school: u.profile?.school || "DepEd High School",
         subscriptionStatus: latestSub?.status || "TRIAL",
@@ -112,13 +118,8 @@ export async function GET(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const sessionUser = await getCurrentUser();
-    if (!sessionUser || sessionUser.role !== "ADMIN") {
-      return NextResponse.json(
-        { success: false, error: "Unauthorized: Administrator access required." },
-        { status: 403 }
-      );
-    }
+    const auth = await requireAdmin();
+    if (auth.response) return auth.response;
 
     const body = await req.json();
     const parsed = StudentSubscriptionUpdateSchema.safeParse(body);

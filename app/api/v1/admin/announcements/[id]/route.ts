@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runAsAdmin } from "@/lib/prisma";
 import { AnnouncementUpdateSchema } from "@/features/admin/schemas/adminSchemas";
+import { requireAdmin } from "@/features/auth/lib/rbac-server";
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireAdmin();
+  if (auth.response) return auth.response;
+
   try {
     const { id } = await context.params;
     const rawBody = await req.json();
@@ -48,6 +52,9 @@ export async function DELETE(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireAdmin();
+  if (auth.response) return auth.response;
+
   try {
     const { id } = await context.params;
 

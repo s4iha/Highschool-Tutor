@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, runAsAdmin } from "@/lib/prisma";
 import { AdminConfigUpdateSchema } from "@/features/admin/schemas/adminSchemas";
+import { requireAdmin, requireSuperAdmin } from "@/features/auth/lib/rbac-server";
 
 const DEFAULT_CONFIG = {
   id: "default_config",
@@ -20,6 +21,9 @@ const DEFAULT_CONFIG = {
 };
 
 export async function GET() {
+  const auth = await requireAdmin();
+  if (auth.response) return auth.response;
+
   try {
     let config = await prisma.adminConfig.findFirst({
       orderBy: { updatedAt: "desc" },
@@ -50,6 +54,9 @@ export async function GET() {
 }
 
 export async function PATCH(req: NextRequest) {
+  const auth = await requireSuperAdmin();
+  if (auth.response) return auth.response;
+
   try {
     const rawBody = await req.json();
     const parsed = AdminConfigUpdateSchema.safeParse(rawBody);
