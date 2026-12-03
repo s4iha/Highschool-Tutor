@@ -31,14 +31,29 @@ export interface PayMongoCheckoutResponse {
   status: string;
 }
 
-export const DEFAULT_PAYMENT_METHOD_TYPES = [
+export const SUPPORTED_PAYMENT_METHOD_TYPES = [
   "qrph",
   "card",
   "gcash",
   "paymaya",
   "grab_pay",
   "dob",
-];
+] as const;
+
+export const DEFAULT_PAYMENT_METHOD_TYPES = [...SUPPORTED_PAYMENT_METHOD_TYPES];
+
+export function getConfiguredPaymentMethodTypes(envValue?: string): string[] {
+  const raw = envValue ?? process.env.PAYMONGO_PAYMENT_METHODS;
+  if (!raw || !raw.trim()) {
+    return DEFAULT_PAYMENT_METHOD_TYPES;
+  }
+  const allowed = new Set<string>(SUPPORTED_PAYMENT_METHOD_TYPES);
+  const parsed = raw
+    .split(",")
+    .map((m) => m.trim().toLowerCase())
+    .filter((m) => allowed.has(m));
+  return parsed.length > 0 ? Array.from(new Set(parsed)) : DEFAULT_PAYMENT_METHOD_TYPES;
+}
 
 export function getPayMongoAuthHeader(secretKey?: string): string {
   const key = secretKey || process.env.PAYMONGO_SECRET_KEY;
@@ -67,7 +82,7 @@ export function buildPayMongoCheckoutPayload(params: PayMongoCheckoutParams) {
           quantity: item.quantity || 1,
           description: item.description || undefined,
         })),
-        payment_method_types: params.paymentMethodTypes || DEFAULT_PAYMENT_METHOD_TYPES,
+        payment_method_types: params.paymentMethodTypes || getConfiguredPaymentMethodTypes(),
         reference_number: params.referenceNumber,
         send_email_receipt: true,
         show_description: true,
@@ -89,7 +104,7 @@ export async function createPayMongoCheckoutSession(
   const authHeader = getPayMongoAuthHeader(options?.secretKey);
   const payload = buildPayMongoCheckoutPayload(params);
 
-  const response = await customFetch("https://api.paymongo.com/v2/checkout_sessions", {
+  const response = await customFetch("https://api.paymongo.com/v1/checkout_sessions", {
     method: "POST",
     headers: {
       Authorization: authHeader,

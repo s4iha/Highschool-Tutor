@@ -4,6 +4,7 @@ import {
   createPayMongoCheckoutSession,
   retrievePayMongoCheckoutSession,
   DEFAULT_PAYMENT_METHOD_TYPES,
+  getConfiguredPaymentMethodTypes,
 } from "@/lib/paymongo/client";
 
 describe("PayMongo Checkout Client Unit & Contract Tests", () => {
@@ -111,6 +112,18 @@ describe("PayMongo Checkout Client Unit & Contract Tests", () => {
       expect(result.checkoutUrl).toBe("https://checkout.paymongo.com/cs_test_mock_session_id");
       expect(result.referenceNumber).toBe("HST-DIRECT-1729340000");
       expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(mockFetch.mock.calls[0][0]).toBe("https://api.paymongo.com/v1/checkout_sessions");
+    });
+
+    it("should respect PAYMONGO_PAYMENT_METHODS environment override and fall back cleanly", () => {
+      expect(getConfiguredPaymentMethodTypes("gcash, paymaya, INVALID")).toEqual([
+        "gcash",
+        "paymaya",
+      ]);
+      expect(getConfiguredPaymentMethodTypes("   ")).toEqual(DEFAULT_PAYMENT_METHOD_TYPES);
+      expect(getConfiguredPaymentMethodTypes("unknown_method")).toEqual(
+        DEFAULT_PAYMENT_METHOD_TYPES
+      );
     });
 
     it("should throw a descriptive error when PayMongo API returns error status", async () => {
