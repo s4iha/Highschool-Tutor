@@ -33,6 +33,10 @@ services:
     command: sh -c "npx prisma migrate deploy && npx prisma db seed"
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-highschool_tutor_prod}?schema=public
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
     depends_on:
       db:
         condition: service_healthy
@@ -52,6 +56,7 @@ services:
       NODE_ENV: production
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-highschool_tutor_prod}?schema=public
       AUTH_SECRET: ${AUTH_SECRET}
+      JWT_SECRET: ${JWT_SECRET:-${AUTH_SECRET}}
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
       NEXTAUTH_URL: ${NEXTAUTH_URL}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
@@ -62,10 +67,19 @@ services:
       DEMO_NOTIFICATION_EMAIL: ${DEMO_NOTIFICATION_EMAIL}
       GCASH_WEBHOOK_SECRET: ${GCASH_WEBHOOK_SECRET}
       XENDIT_API_KEY: ${XENDIT_API_KEY}
+      PAYMONGO_SECRET_KEY: ${PAYMONGO_SECRET_KEY}
+      PAYMONGO_WEBHOOK_SECRET: ${PAYMONGO_WEBHOOK_SECRET}
+      PAYMONGO_LIVEMODE: ${PAYMONGO_LIVEMODE:-false}
+      PAYMONGO_PAYMENT_METHODS: ${PAYMONGO_PAYMENT_METHODS:-}
+      SGWS_API_URL: ${SGWS_API_URL:-}
+      SGWS_API_KEY: ${SGWS_API_KEY:-}
+      SGWS_PRODUCT_SLUG: ${SGWS_PRODUCT_SLUG:-highschool-tutor}
       CRON_SECRET: ${CRON_SECRET}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
       GEMINI_API_KEY: ${GEMINI_API_KEY}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+      GEMINI_FALLBACK_MODEL: ${GEMINI_FALLBACK_MODEL:-gemini-3.5-flash-lite}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
     depends_on:
