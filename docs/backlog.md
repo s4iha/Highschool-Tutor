@@ -1,5 +1,44 @@
 # Project Backlog & Change Log
 
+## [2026-12-03]
+
+### Task 037 - Full RBAC & Admin Role Management
+
+- **Three-Tier Role Hierarchy & Formal Migration**:
+  - Extended `AppRole` enum with `SUPER_ADMIN` (`SUPER_ADMIN > ADMIN > STUDENT`) and added `RbacAuditLog` model (`rbac_audit_logs`) in `prisma/schema.prisma` with formal SQL migration `prisma/migrations/20261203163500_add_super_admin_and_rbac_audit_log/migration.sql`.
+  - Updated `scripts/ensure-admin.ts` and `prisma/seed.ts` to provision `ADMIN_EMAIL` as `SUPER_ADMIN`.
+- **Centralized RBAC Core & Live DB Enforcement**:
+  - Created isomorphic role helpers (`features/auth/lib/rbac.ts`) and live DB-backed server/page guards (`features/auth/lib/rbac-server.ts`) ensuring instant privilege revocation.
+  - Migrated existing `ADMIN` checks across auth, curriculum, billing, and middleware (`proxy.ts`) to `isAdminRole()` / `resolveEffectiveRole()`, and enforced `requireAdmin()` / `requireSuperAdmin()` across `/api/v1/admin/*` and `app/(admin)/*`.
+- **Team & Role Management Console + Audit Log**:
+  - Added `/api/v1/admin/roles` and `/api/v1/admin/audit-logs` with transactional anti-lockout guards (blocking self-demotion, primary `ADMIN_EMAIL` demotion, and last `SUPER_ADMIN` demotion) and atomic `RbacAuditLog` entries.
+  - Built `/admin/team` (`AdminTeamPage`, `PromoteMemberModal`, `RoleChangeConfirmDialog`, `RbacAuditLogTable`), filtered `AdminSidebar` by `SUPER_ADMIN`, and added `SUPER_ADMIN`-only Role & Access Control to `StudentDetailSheet`.
+- **Verification Results**:
+  - Unit tests: 51/51 suites, 342/342 tests passed (`npm test`, including `tests/unit/rbac.test.ts`).
+  - ESLint: 0 errors, 0 warnings (`npm run lint`).
+  - Next.js Production Build: Compiled, type-checked, and generated 286 routes cleanly (`npm run build`).
+
+### Task 036 - Production Fixes (Super Admin, PayMongo Checkout, Gemini 502) & Enterprise Authentication
+
+- **Production Super Admin Provisioning & Access**:
+  - Wired `ADMIN_EMAIL` / `ADMIN_PASSWORD` into `db-migrate` in `docker-compose.prod.yml`, copied `scripts/` into the `Dockerfile` runner image, and added `npx tsx scripts/ensure-admin.ts --reset-password` to `.github/workflows/cd.yml` after `prisma migrate deploy`.
+  - Unified JWT secret resolution (`JWT_SECRET || AUTH_SECRET || BETTER_AUTH_SECRET`) across `lib/jwt.ts` and `proxy.ts`, added configurable `expiresIn` to `signToken`, and normalized `ADMIN_EMAIL` in `scripts/ensure-admin.ts` and `prisma/seed.ts`.
+- **PayMongo Checkout 404 Fix**:
+  - Fixed `createPayMongoCheckoutSession` in `lib/paymongo/client.ts` from `/v2/checkout_sessions` to `/v1/checkout_sessions`.
+  - Added `PAYMONGO_PAYMENT_METHODS` env override (`getConfiguredPaymentMethodTypes`) and wired `PAYMONGO_*` / `SGWS_*` variables into `docker-compose.prod.yml` and `.env.example`.
+- **Gemini 502 Resilience & `gemini-3.8-flash` Upgrade**:
+  - Upgraded primary model to `gemini-3.8-flash` (`GEMINI_MODEL`) with `gemini-3.5-flash-lite` (`GEMINI_FALLBACK_MODEL`) fallback in `features/curriculum/api/gemini-service.ts`.
+  - Added 45s request timeout, exponential backoff retries on `429`/`500`/`502`/`503`/`504`/network errors, automatic fallback on exhausted retries or `404`, and sanitized student-friendly errors.
+- **Enterprise Registration, Soft Verification, Recovery & Rate Limiting**:
+  - Extended `prisma/schema.prisma` (`User.termsAcceptedAt`, `AuthRateLimit` model) with formal SQL migration `prisma/migrations/20261203160000_add_auth_rate_limit_and_terms_accepted/migration.sql`.
+  - Added shared Zod v4 validation + password strength evaluator (`features/auth/schemas/auth.schema.ts`), PostgreSQL-backed sliding-window rate limiter & 15-minute login lockout (`features/auth/lib/rate-limit.ts`), SHA-256 single-use token service (`features/auth/lib/tokens.ts`), and transactional auth emails (`features/auth/services/auth-email.service.ts`).
+  - Updated `/api/auth/register`, `/api/auth/login` (wired `rememberMe` 30d vs 7d), `/api/user/me`, and added `/api/auth/forgot-password`, `/api/auth/reset-password`, `/api/auth/verify-email`, and `/api/auth/resend-verification`.
+  - Upgraded `features/auth/components/AuthPage.tsx` (Full Name, live strength meter + checklist, Confirm Password, Terms/Privacy consent, honeypot, wired Remember me, `/forgot-password` link) and added `/forgot-password`, `/reset-password`, `/verify-email`, and `EmailVerificationBanner` in `DashboardShell`.
+- **Verification Results**:
+  - Unit tests: 50/50 suites, 334/334 tests passed cleanly (`npm test`).
+  - ESLint: 0 errors, 0 warnings (`npm run lint`).
+  - Next.js Production Build: Compiled, type-checked, and generated 283 static pages cleanly (`npm run build`).
+
 ## [2026-11-24]
 
 ### Task 035 - Admin Auth Role Priority, Server Action Version Skew Resilience & Safe Admin Seeding
