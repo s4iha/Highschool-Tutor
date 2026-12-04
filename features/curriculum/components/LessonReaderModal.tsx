@@ -28,8 +28,12 @@ interface LessonReaderModalProps {
   onClose: () => void;
   subjectSlug: string;
   subjectName: string;
+  subjectGrade?: string;
+  subjectTerm?: string;
   lessonNumber: number;
   lessonTitle: string;
+  melcCodes?: string[];
+  melcCompetencies?: string[];
   onStartQuiz: () => void;
 }
 
@@ -38,8 +42,12 @@ export function LessonReaderModal({
   onClose,
   subjectSlug,
   subjectName,
+  subjectGrade,
+  subjectTerm,
   lessonNumber,
   lessonTitle,
+  melcCodes: propMelcCodes,
+  melcCompetencies: propMelcCompetencies,
   onStartQuiz,
 }: LessonReaderModalProps) {
   const openPromptsModal = useAiPromptsModalStore((s) => s.openModal);
@@ -59,6 +67,14 @@ export function LessonReaderModal({
   }, [result?.success, queryClient]);
 
   const material = result?.material;
+  const activeMelcCodes =
+    material?.melcCodes && material.melcCodes.length > 0
+      ? material.melcCodes
+      : propMelcCodes ?? [];
+  const activeMelcCompetencies =
+    material?.melcCompetencies && material.melcCompetencies.length > 0
+      ? material.melcCompetencies
+      : propMelcCompetencies ?? [];
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -77,7 +93,16 @@ export function LessonReaderModal({
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => openPromptsModal(material?.lessonTitle || lessonTitle)}
+                onClick={() =>
+                  openPromptsModal({
+                    topic: material?.lessonTitle || lessonTitle,
+                    subjectName,
+                    grade: subjectGrade,
+                    term: subjectTerm,
+                    melcCodes: activeMelcCodes,
+                    melcCompetencies: activeMelcCompetencies,
+                  })
+                }
                 className="h-7 px-2 text-[11px] font-bold text-primary hover:bg-primary/10 rounded-lg gap-1.5"
               >
                 <Sparkles className="size-3 text-amber-500" />
@@ -95,7 +120,35 @@ export function LessonReaderModal({
         </DialogHeader>
 
         {/* Scrollable Lesson Content Body */}
-        <div className="flex-1 overflow-y-auto py-4 pr-1 min-h-[320px]">
+        <div className="flex-1 overflow-y-auto py-4 pr-1 min-h-[320px] space-y-4">
+          {(activeMelcCodes.length > 0 || activeMelcCompetencies.length > 0) && (
+            <div className="p-3.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                  Official DepEd MELCs Alignment
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeMelcCodes.map((code) => (
+                    <Badge
+                      key={code}
+                      variant="outline"
+                      className="text-[10px] font-mono border-emerald-500/30 bg-background/70 text-emerald-700 dark:text-emerald-300"
+                    >
+                      {code}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+              {activeMelcCompetencies.length > 0 && (
+                <ul className="list-disc pl-4 space-y-1 text-xs text-muted-foreground leading-relaxed">
+                  {activeMelcCompetencies.map((comp, idx) => (
+                    <li key={idx}>{comp}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
           {isLoading ? (
             <div className="space-y-4 py-2">
               <Skeleton className="h-6 w-3/4 rounded-lg" />

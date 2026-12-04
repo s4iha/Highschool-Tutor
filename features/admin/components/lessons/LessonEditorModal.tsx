@@ -26,6 +26,8 @@ import {
   useSaveLessonMaterialMutation,
   useGenerateLessonMaterialMutation,
 } from "../../hooks/useAdminPortal";
+import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
+import { getLessonMelcBundle } from "@/features/curriculum/utils/melcs-registry";
 
 interface LessonEditorModalProps {
   open: boolean;
@@ -49,6 +51,12 @@ export function LessonEditorModal({
   const [summary, setSummary] = React.useState("");
   const [content, setContent] = React.useState("");
   const [prevKey, setPrevKey] = React.useState<string | null>(null);
+  const [confirmOverwriteOpen, setConfirmOverwriteOpen] = React.useState(false);
+
+  const melcBundle = React.useMemo(
+    () => getLessonMelcBundle(subjectSlug, lessonNumber),
+    [subjectSlug, lessonNumber]
+  );
 
   const { data: material, isLoading } = useAdminLessonMaterialQuery(
     subjectSlug,
@@ -80,19 +88,25 @@ export function LessonEditorModal({
     }
   }
 
-  const handleGenerateAi = () => {
+  const handleGenerateAi = (forceOverwriteCurated = false) => {
     generateMutation.mutate(
       {
         slug: subjectSlug,
         lessonNumber,
         lessonTitleOverride: title || defaultLessonTitle,
+        forceOverwriteCurated,
       },
       {
-        onSuccess: (generated) => {
-          if (generated) {
-            setTitle(generated.lessonTitle);
-            setSummary(generated.summary || "");
-            setContent(generated.content);
+        onSuccess: (res) => {
+          if (res?.requiresConfirmation) {
+            setConfirmOverwriteOpen(true);
+            return;
+          }
+          setConfirmOverwriteOpen(false);
+          if (res?.material) {
+            setTitle(res.material.lessonTitle);
+            setSummary(res.material.summary || "");
+            setContent(res.material.content);
           }
         },
       }
@@ -152,7 +166,7 @@ export function LessonEditorModal({
               variant="outline"
               size="sm"
               disabled={isGenerating || isLoading}
-              onClick={handleGenerateAi}
+              onClick={() => handleGenerateAi(false)}
               className="h-8 px-3 text-xs font-bold text-primary border-primary/30 hover:bg-primary/10 rounded-xl gap-1.5"
             >
               {isGenerating ? (
@@ -179,6 +193,33 @@ export function LessonEditorModal({
 
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto py-3 space-y-4 pr-1">
+          {/* DepEd MELCs Competencies Reference Box */}
+          {melcBundle && melcBundle.melcCompetencies.length > 0 && (
+            <div className="p-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider">
+                  Official DepEd MELCs Reference
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {melcBundle.melcCodes.map((code) => (
+                    <Badge
+                      key={code}
+                      variant="outline"
+                      className="text-[10px] font-mono border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                    >
+                      {code}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+              <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-muted-foreground">
+                {melcBundle.melcCompetencies.slice(0, 4).map((comp, i) => (
+                  <li key={i}>{comp}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {/* Title & Summary Fields */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="md:col-span-2 space-y-1">
@@ -304,6 +345,17 @@ export function LessonEditorModal({
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      <ConfirmDialog
+        open={confirmOverwriteOpen}
+        onOpenChange={setConfirmOverwriteOpen}
+        title="Overwrite Manually Curated Lesson?"
+        description={`Lesson ${lessonNumber} has manual admin edits. Generating fresh MELCs AI material will replace the saved content.`}
+        confirmLabel="Overwrite with MELCs AI"
+        variant="destructive"
+        isLoading={isGenerating}
+        onConfirm={() => handleGenerateAi(true)}
+      />
     </Dialog>
   );
 }

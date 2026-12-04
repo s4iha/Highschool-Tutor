@@ -88,6 +88,8 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
   const maxFreeLessons = config?.maxFreeLessons ?? 3;
   const trialDurationDays = config?.trialDurationDays ?? 30;
   const targetLessonsPerSubject = config?.targetLessonsPerSubject ?? 8;
+  const examModeQuestionCount = config?.examModeQuestionCount ?? 30;
+  const examModeTimeLimitMinutes = config?.examModeTimeLimitMinutes ?? 60;
 
   const trialStatus = React.useMemo(() => {
     return getTrialStatus(user?.createdAt, trialDurationDays, user?.subscription);
@@ -449,15 +451,43 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
                   </CardHeader>
 
                   <CardContent className="flex flex-col gap-3 pt-0 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex flex-wrap gap-1.5">
-                      {lesson.keyConcepts.map((concept, idx) => (
-                        <span
-                          key={idx}
-                          className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-                        >
-                          {concept}
-                        </span>
-                      ))}
+                    <div className="space-y-1.5 min-w-0">
+                      {((lesson.melcCodes && lesson.melcCodes.length > 0) ||
+                        (lesson.melcCompetencies && lesson.melcCompetencies.length > 0)) && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                            DepEd MELCs
+                          </span>
+                          {lesson.melcCodes?.slice(0, 3).map((code) => (
+                            <span
+                              key={code}
+                              className="rounded-md border border-primary/25 bg-primary/5 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary"
+                            >
+                              {code}
+                            </span>
+                          ))}
+                          {lesson.melcCodes && lesson.melcCodes.length > 3 && (
+                            <span className="text-[10px] font-medium text-muted-foreground">
+                              +{lesson.melcCodes.length - 3} more
+                            </span>
+                          )}
+                          {lesson.weekRange && (
+                            <span className="text-[10px] font-medium text-muted-foreground">
+                              • {lesson.weekRange}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-1.5">
+                        {lesson.keyConcepts.map((concept, idx) => (
+                          <span
+                            key={idx}
+                            className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                          >
+                            {concept}
+                          </span>
+                        ))}
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border/40 w-full sm:w-auto justify-end">
@@ -531,12 +561,17 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
               </DialogDescription>
             </DialogHeader>
 
-            {/* Question Count Selection */}
+            {/* Study Mode Question Count Selection */}
             <div className="space-y-2.5 pt-2">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-foreground">
-                  1. Number of Questions
-                </label>
+                <div>
+                  <label className="text-xs font-bold text-foreground block">
+                    1. Study Mode Question Count
+                  </label>
+                  <span className="text-[10px] text-muted-foreground">
+                    Applies to Study Mode only (Exam Mode is fixed by Admin)
+                  </span>
+                </div>
                 <span className="text-[11px] text-muted-foreground flex items-center gap-1 font-medium">
                   <Clock className="size-3 text-primary" />
                   Est. {Math.max(1, Math.round(selectedCount * 1.5))} mins
@@ -631,16 +666,29 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
                     <p className="text-[11px] text-muted-foreground leading-relaxed">
                       Formal simulation with score recording &amp; DO 015 s. 2026 grade transmutation.
                     </p>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <Badge variant="outline" className="text-[10px] font-mono gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                        <Lock className="size-2.5" />
+                        Fixed {examModeQuestionCount} Items
+                      </Badge>
+                      <Badge variant="outline" className="text-[10px] font-mono gap-1 border-border/60 text-muted-foreground">
+                        <Clock className="size-2.5" />
+                        {examModeTimeLimitMinutes > 0 ? `${examModeTimeLimitMinutes} mins` : "Untimed"}
+                      </Badge>
+                      <span className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Set by Admin
+                      </span>
+                    </div>
                   </div>
 
                   {effectiveIsSubscribed ? (
                     <Button asChild size="sm" className="w-full rounded-xl text-xs font-bold gap-1.5 shadow-xs cursor-pointer">
                       <Link
-                        href={`/curriculum/${subject.slug}/quiz/${selectedLessonForMode.number}?mode=exam&count=${selectedCount}`}
+                        href={`/curriculum/${subject.slug}/quiz/${selectedLessonForMode.number}?mode=exam`}
                         onClick={() => setSelectedLessonForMode(null)}
                       >
                         <Play className="size-3.5 fill-current" />
-                        <span>Start Exam Mode</span>
+                        <span>Start Exam Mode ({examModeQuestionCount} Items)</span>
                       </Link>
                     </Button>
                   ) : (
@@ -673,8 +721,12 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
           onClose={() => setSelectedLessonForReading(null)}
           subjectSlug={subject.slug}
           subjectName={subject.name}
+          subjectGrade={subject.grade}
+          subjectTerm={subject.term}
           lessonNumber={selectedLessonForReading.number}
           lessonTitle={selectedLessonForReading.title}
+          melcCodes={selectedLessonForReading.melcCodes}
+          melcCompetencies={selectedLessonForReading.melcCompetencies}
           onStartQuiz={() => {
             const l = selectedLessonForReading;
             setSelectedLessonForReading(null);

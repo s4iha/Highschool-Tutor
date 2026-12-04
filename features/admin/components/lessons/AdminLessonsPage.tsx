@@ -17,7 +17,9 @@ import { getLessonsAction } from "@/features/curriculum/actions/curriculum.actio
 import {
   useAdminSubjectLessonMaterialsQuery,
   useGenerateLessonMaterialMutation,
+  useRegenerateSubjectLessonsMelcsMutation,
 } from "../../hooks/useAdminPortal";
+import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { SubjectCombobox } from "../quiz-config/SubjectCombobox";
 import { LessonEditorModal } from "./LessonEditorModal";
 import { Button } from "@/shared/components/ui/button";
@@ -57,7 +59,12 @@ export function AdminLessonsPage() {
   } = useAdminSubjectLessonMaterialsQuery(selectedSubjectSlug);
 
   const generateMutation = useGenerateLessonMaterialMutation();
+  const bulkMelcsMutation = useRegenerateSubjectLessonsMelcsMutation();
   const [generatingLessonNum, setGeneratingLessonNum] = React.useState<number | null>(null);
+  const [pendingOverwrite, setPendingOverwrite] = React.useState<{
+    lessonNumber: number;
+    title: string;
+  } | null>(null);
 
   const lessonsToDisplay = React.useMemo(() => {
     if (lessonsData?.lessons && lessonsData.lessons.length > 0) {
@@ -92,15 +99,27 @@ export function AdminLessonsPage() {
     return map;
   }, [savedMaterials]);
 
-  const handleAutoGenerate = (lessonNumber: number, title: string) => {
+  const handleAutoGenerate = (
+    lessonNumber: number,
+    title: string,
+    forceOverwriteCurated = false
+  ) => {
     setGeneratingLessonNum(lessonNumber);
     generateMutation.mutate(
       {
         slug: selectedSubjectSlug,
         lessonNumber,
         lessonTitleOverride: title,
+        forceOverwriteCurated,
       },
       {
+        onSuccess: (res) => {
+          if (res?.requiresConfirmation) {
+            setPendingOverwrite({ lessonNumber, title });
+          } else {
+            setPendingOverwrite(null);
+          }
+        },
         onSettled: () => {
           setGeneratingLessonNum(null);
         },
@@ -121,9 +140,28 @@ export function AdminLessonsPage() {
             <span>Lesson Material Directory</span>
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground">
-            Manage, curate, and AI-generate student study lesson notes before quizzes across all DepEd MATATAG subjects.
+            Manage, curate, and AI-generate MELCs-aligned study lesson notes across all DepEd subjects.
           </p>
         </div>
+
+        <Button
+          size="sm"
+          disabled={bulkMelcsMutation.isPending}
+          onClick={() => bulkMelcsMutation.mutate({ slug: selectedSubjectSlug })}
+          className="w-fit rounded-xl text-xs font-bold gap-2 shadow-xs cursor-pointer"
+        >
+          {bulkMelcsMutation.isPending ? (
+            <>
+              <Loader2 className="size-3.5 animate-spin" />
+              <span>Generating MELCs Lessons...</span>
+            </>
+          ) : (
+            <>
+              <Sparkles className="size-3.5" />
+              <span>Generate All MELCs Lessons</span>
+            </>
+          )}
+        </Button>
       </div>
 
       {/* Subject Filter & Stats Summary */}
@@ -255,14 +293,23 @@ export function AdminLessonsPage() {
                       </span>
                     </div>
 
-                    {isCurated ? (
+                    {saved?.isAdminCurated ? (
+                      <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 text-[10px] font-semibold gap-1">
+                        <CheckCircle2 className="size-3" />
+                        <span>Admin Curated</span>
+                      </Badge>
+                    ) : saved?.melcVersion === "melcs-v1" ? (
                       <Badge className="bg-success/15 text-success border-success/30 text-[10px] font-semibold gap-1">
                         <CheckCircle2 className="size-3" />
-                        <span>Curated</span>
+                        <span>MELCs v1</span>
+                      </Badge>
+                    ) : isCurated ? (
+                      <Badge variant="secondary" className="text-[10px] font-semibold gap-1">
+                        <span>Legacy Cache</span>
                       </Badge>
                     ) : (
                       <Badge variant="outline" className="text-[10px] text-muted-foreground border-border/60">
-                        Starter Template
+                        Not Generated
                       </Badge>
                     )}
                   </div>
@@ -342,6 +389,32 @@ export function AdminLessonsPage() {
           defaultLessonTitle={editingLesson.title}
         />
       )}
+
+      {/* Curated Overwrite Confirmation Dialog */}
+      <ConfirmDialog
+        open={Boolean(pendingOverwrite)}
+        onOpenChange={(open) => {
+          if (!open) setPendingOverwrite(null);
+        }}
+        title="Overwrite Manually Curated Lesson?"
+        description={
+          pendingOverwrite
+            ? `Lesson ${pendingOverwrite.lessonNumber} ("${pendingOverwrite.title}") has manual admin edits. Generating a fresh MELCs AI version will replace your custom content.`
+            : ""
+        }
+        confirmLabel="Overwrite with MELCs AI"
+        variant="destructive"
+        isLoading={generateMutation.isPending}
+        onConfirm={() => {
+          if (pendingOverwrite) {
+            handleAutoGenerate(
+              pendingOverwrite.lessonNumber,
+              pendingOverwrite.title,
+              true
+            );
+          }
+        }}
+      />
     </div>
   );
 }

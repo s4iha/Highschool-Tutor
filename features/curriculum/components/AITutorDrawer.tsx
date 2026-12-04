@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Send, Bot, Loader2, Lightbulb, HelpCircle, Sparkles } from "lucide-react";
+import { Send, Bot, Loader2, Lightbulb, HelpCircle, Sparkles, Clock } from "lucide-react";
+import { toast } from "sonner";
 import type { QuizQuestion, TutorMessage } from "../types/curriculum.types";
 import { askTutorAction, getAiCreditsStatusAction } from "../actions/curriculum.actions";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/shared/components/ui/sheet";
@@ -17,6 +18,7 @@ interface AITutorDrawerProps {
   onOpenChange: (open: boolean) => void;
   subjectName: string;
   subjectSlug: string;
+  lessonNumber?: number;
   lessonTitle: string;
   currentQuestion: QuizQuestion;
   language: string;
@@ -31,6 +33,7 @@ export function AITutorDrawer({
   onOpenChange,
   subjectName,
   subjectSlug,
+  lessonNumber,
   lessonTitle,
   currentQuestion,
   language,
@@ -50,6 +53,7 @@ export function AITutorDrawer({
   const [loading, setLoading] = React.useState(false);
   const [creditsRemaining, setCreditsRemaining] = React.useState<number | null>(null);
   const [isUnlimited, setIsUnlimited] = React.useState(false);
+  const [rateLimitNotice, setRateLimitNotice] = React.useState<string | null>(null);
   const scrollRef = React.useRef<HTMLDivElement>(null);
 
   const questionNumber = questionIndex !== undefined ? questionIndex + 1 : 1;
@@ -59,6 +63,7 @@ export function AITutorDrawer({
   if (prevQuestion !== currentQuestion.question) {
     setPrevQuestion(currentQuestion.question);
     setConversation([]);
+    setRateLimitNotice(null);
   }
 
   const personaLabels: Record<"socratic" | "detailed" | "exam-prep", string> = {
@@ -165,6 +170,7 @@ export function AITutorDrawer({
     const messageText = (textToSend || input).trim();
     if (!messageText || loading) return;
 
+    setRateLimitNotice(null);
     const userMessage: TutorMessage = { role: "user", content: messageText };
     setConversation((prev) => [...prev, userMessage]);
     if (!textToSend) setInput("");
@@ -174,6 +180,7 @@ export function AITutorDrawer({
 
     const res = await askTutorAction({
       subjectSlug,
+      lessonNumber,
       lessonTitle,
       question: currentQuestion.question,
       options: currentQuestion.options,
@@ -204,6 +211,20 @@ export function AITutorDrawer({
           featureName: "AI Tutor",
           reason: "Your 30-day free trial has expired. Upgrade to an Annual or Monthly Pass to continue using the Socratic AI Tutor.",
         });
+        setLoading(false);
+        return;
+      }
+      if (res.rateLimited) {
+        const notice =
+          res.error ||
+          `Please wait ${res.retryAfterSeconds ?? 5}s before sending another question.`;
+        // Roll back the optimistic user bubble and restore the typed draft non-destructively
+        setConversation((prev) => prev.slice(0, -1));
+        if (!textToSend) {
+          setInput(messageText);
+        }
+        setRateLimitNotice(notice);
+        toast.warning("Tutor cooldown active", { description: notice });
         setLoading(false);
         return;
       }
@@ -396,7 +417,16 @@ export function AITutorDrawer({
         </div>
 
         {/* Input Area */}
-        <div className="border-t border-border/60 p-3 bg-background">
+        <div className="border-t border-border/60 p-3 bg-background space-y-2">
+          {rateLimitNotice && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900 dark:border-amber-800/80 dark:bg-amber-950/40 dark:text-amber-200"
+            >
+              <Clock className="size-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+              <span className="leading-snug">{rateLimitNotice}</span>
+            </div>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();

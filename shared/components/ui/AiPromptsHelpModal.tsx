@@ -92,7 +92,16 @@ const SAMPLE_PROMPTS: SamplePrompt[] = [
 ];
 
 export function AiPromptsHelpModal() {
-  const { isOpen, topic: initialTopic, closeModal } = useAiPromptsModalStore();
+  const {
+    isOpen,
+    topic: initialTopic,
+    subjectName,
+    grade,
+    term,
+    melcCodes,
+    melcCompetencies,
+    closeModal,
+  } = useAiPromptsModalStore();
   const [topicInput, setTopicInput] = React.useState(initialTopic || "");
   const [prevTopic, setPrevTopic] = React.useState(initialTopic);
   const [copiedId, setCopiedId] = React.useState<string | null>(null);
@@ -102,9 +111,39 @@ export function AiPromptsHelpModal() {
     setTopicInput(initialTopic || "");
   }
 
+  const formatPromptText = React.useCallback(
+    (template: string) => {
+      const activeTopic = topicInput.trim() || "[Topic]";
+      const base = template.replace(
+        /\[Topic(?:\/Formula|\/Date\/Formula|\/Historical Event)?\]/g,
+        activeTopic
+      );
+
+      const contextParts: string[] = [];
+      if (subjectName) {
+        const gradeTerm = [grade, term].filter(Boolean).join(", ");
+        contextParts.push(
+          `DepEd Subject: ${subjectName}${gradeTerm ? ` (${gradeTerm})` : ""}`
+        );
+      }
+      if (melcCodes && melcCodes.length > 0) {
+        contextParts.push(`CG Codes: ${melcCodes.join(", ")}`);
+      }
+      if (melcCompetencies && melcCompetencies.length > 0) {
+        contextParts.push(
+          `Target DepEd MELCs: ${melcCompetencies.slice(0, 3).join("; ")}`
+        );
+      }
+
+      return contextParts.length > 0
+        ? `${base} Align strictly with ${contextParts.join(" | ")}.`
+        : base;
+    },
+    [topicInput, subjectName, grade, term, melcCodes, melcCompetencies]
+  );
+
   const handleCopy = (prompt: SamplePrompt) => {
-    const activeTopic = topicInput.trim() || "[Topic]";
-    const textToCopy = prompt.template.replace(/\[Topic(?:\/Formula|\/Date\/Formula|\/Historical Event)?\]/g, activeTopic);
+    const textToCopy = formatPromptText(prompt.template);
 
     navigator.clipboard.writeText(textToCopy);
     setCopiedId(prompt.id);
@@ -163,6 +202,25 @@ export function AiPromptsHelpModal() {
                 className="text-xs sm:text-sm h-8 bg-background border-border/80 rounded-xl"
               />
             </div>
+            {(subjectName || (melcCodes && melcCodes.length > 0)) && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                {subjectName && (
+                  <Badge variant="outline" className="text-[10px] font-semibold">
+                    {subjectName}
+                    {grade ? ` • ${grade}` : ""}
+                  </Badge>
+                )}
+                {melcCodes?.slice(0, 4).map((code) => (
+                  <Badge
+                    key={code}
+                    variant="outline"
+                    className="text-[10px] font-mono border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                  >
+                    {code}
+                  </Badge>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -283,8 +341,7 @@ export function AiPromptsHelpModal() {
             <div className="grid grid-cols-1 gap-2.5">
               {SAMPLE_PROMPTS.map((item, index) => {
                 const isCopied = copiedId === item.id;
-                const activeTopic = topicInput.trim() || "[Topic]";
-                const displayPrompt = item.template.replace(/\[Topic(?:\/Formula|\/Date\/Formula|\/Historical Event)?\]/g, activeTopic);
+                const displayPrompt = formatPromptText(item.template);
 
                 return (
                   <div
