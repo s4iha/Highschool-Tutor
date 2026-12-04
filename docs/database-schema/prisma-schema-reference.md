@@ -114,13 +114,16 @@ Enforces the Free Tier guardrail constraint (Max 3 trial subjects).
 
 ### 4.2 `CachedLesson` (`cached_lessons`)
 
-Caches structured lesson outlines to minimize Google Gemini API token usage.
+Caches structured DepEd MELCs-aligned lesson outlines to minimize Google Gemini API token usage.
 
 - `id` (String, CUID, Primary Key)
 - `subjectSlug` (String, unique)
 - `subjectLabel` (String)
-- `lessons` (JSON: array of lesson objects with number, title, summary, keyConcepts)
+- `lessons` (JSON: array of lesson objects with `number`, `title`, `summary`, `keyConcepts`, `melcCodes`, `melcCompetencies`, `contentStandards`, `weekRange`, `component`)
+- `melcVersion` (String?, nullable — `"melcs-v1"` when aligned to current DepEd MELCs index)
+- `isAdminCurated` (Boolean, default `false` — protects admin-edited outlines from automatic/batch overwrite)
 - `createdAt` (DateTime, default `now()`)
+- `updatedAt` (DateTime, default `now()`, `@updatedAt`)
 
 ### 4.3 `CachedQuiz` (`cached_quizzes`)
 
@@ -130,9 +133,32 @@ Caches generated multiple-choice quiz questions per subject and lesson.
 - `subjectSlug` (String)
 - `lessonNumber` (Int)
 - `lessonTitle` (String)
-- `questions` (JSON: array of 4-option question objects with explanations)
+- `questions` (JSON: array of 4-option question objects with explanations and optional `melcCode`)
+- `melcVersion` (String?, nullable — `"melcs-v1"` when aligned to current DepEd MELCs index)
+- `isAdminCurated` (Boolean, default `false` — protects manually curated quizzes from automatic/batch overwrite)
 - `createdAt` (DateTime, default `now()`)
+- `updatedAt` (DateTime, default `now()`, `@updatedAt`)
 - `@@unique([subjectSlug, lessonNumber])`
+
+### 4.3b `LessonMaterial` (`lesson_materials`)
+
+Stores rich Markdown study guides and teacher/admin-curated instructional content per subject and lesson.
+
+- `id` (String, CUID, Primary Key)
+- `subjectSlug` (String)
+- `lessonNumber` (Int)
+- `lessonTitle` (String)
+- `content` (Text, Markdown lesson body grounded in DepEd MELCs)
+- `summary` (String?, Text)
+- `keyTakeaways` (JSON?: array of concise bullet strings)
+- `melcCodes` (JSON?: array of official DepEd MELC CG codes)
+- `melcCompetencies` (JSON?: array of official DepEd MELC competency statements)
+- `melcVersion` (String?, nullable — `"melcs-v1"`)
+- `isAdminCurated` (Boolean, default `false` — set `true` when saved manually in Admin Portal)
+- `createdAt` (DateTime, default `now()`)
+- `updatedAt` (DateTime, `@updatedAt`)
+- `@@unique([subjectSlug, lessonNumber])`
+- `@@index([subjectSlug, lessonNumber])`
 
 ### 4.4 `QuizAttempt` (`quiz_attempts`)
 
@@ -150,3 +176,46 @@ Persistent learner drill attempt and score records.
 - `createdAt` (DateTime, default `now()`)
 - `@@index([userId, subjectSlug, lessonNumber])`
 - `@@index([subjectSlug, lessonNumber])`
+
+### 4.5 `QuizSession` (`quiz_sessions`)
+
+Persists interactive Study Mode and Exam Mode quiz sessions with server-enforced question counts and optional exam deadlines.
+
+- `id` (String, CUID, Primary Key)
+- `userId` (String?, nullable, FK -> `User.id`)
+- `subjectSlug` (String)
+- `lessonNumber` (Int)
+- `lessonTitle` (String, default `""`)
+- `mode` (String, `"study"` | `"exam"`, default `"study"`)
+- `questionCount` (Int, default `10`)
+- `timeLimitMinutes` (Int?, nullable — snapshotted from `AdminConfig.examModeTimeLimitMinutes` on Exam Mode creation; `0` or `null` = untimed)
+- `expiresAt` (DateTime?, nullable — server-computed deadline `now() + timeLimitMinutes * 60_000`)
+- `activeQuestionIndex` (Int, default `0`)
+- `questions` (JSON: sampled questions snapshot)
+- `userAnswers` (JSON?: saved student answer map)
+- `score` (Int?)
+- `total` (Int?)
+- `completedAt` (DateTime?)
+- `createdAt` (DateTime, default `now()`)
+- `@@index([userId, createdAt])`
+- `@@index([userId, completedAt, createdAt])`
+- `@@index([subjectSlug, lessonNumber])`
+
+### 4.6 `AdminConfig` (`admin_config`)
+
+Stores global SaaS pricing, trial guardrails, and Super Admin Exam Mode configuration.
+
+- `id` (String, CUID, Primary Key)
+- `monthlyPricePhp` (Int, default `299`)
+- `annualPricePhp` (Int, default `2499`)
+- `maxTrialSubjects` (Int, default `3`)
+- `maxFreeLessons` (Int, default `3`)
+- `targetLessonsPerSubject` (Int, default `8`)
+- `trialDurationDays` (Int, default `30`)
+- `availableQuestionCounts` (String, default `"5, 10, 15, 20"`)
+- `examModeQuestionCount` (Int, default `30` — bounds `10..100`)
+- `examModeTimeLimitMinutes` (Int, default `60` — bounds `0..240`, `0` = untimed)
+- `gcashReceiverNumber`, `gcashAccountName`, `mayaReceiverNumber`, `mayaAccountName` (String)
+- `enableAiTutorTrial` (Boolean, default `true`)
+- `promoDiscountPercent` (Int, default `20`)
+- `updatedAt` (DateTime, `@updatedAt`)
