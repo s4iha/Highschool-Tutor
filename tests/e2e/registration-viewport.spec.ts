@@ -61,7 +61,10 @@ test.describe("Registration Viewport Fit & OAuth Recovery (FR-004, FR-015)", () 
     page,
   }) => {
     await page.goto("/login?error=invalid_code", { waitUntil: "networkidle" });
-    await expect(page.getByRole("alert")).toBeVisible();
-    await expect(page.getByRole("alert")).not.toContainText("CODE: invalid_code");
+    const alert = page.getByTestId("auth-form-error");
+    await expect(alert).toBeVisible();
+    await expect(alert).toHaveAttribute("role", "alert");
+    await expect(alert).toContainText(/Google sign-in session expired/i);
+    await expect(alert).not.toContainText("CODE: invalid_code");
   });
 });

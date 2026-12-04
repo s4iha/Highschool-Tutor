@@ -274,6 +274,7 @@ function AuthPageContent({ type }: AuthPageProps) {
             {displayedFormError && (
               <div
                 role="alert"
+                data-testid="auth-form-error"
                 className="mb-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive font-medium"
               >
                 {displayedFormError}
