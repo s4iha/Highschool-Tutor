@@ -14,8 +14,10 @@ import {
 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { Badge } from "@/shared/components/ui/badge";
+import { usePublicConfigQuery } from "@/features/settings";
 import {
   TRACKS_DATA,
+  getTrackCanonicalSubjects,
   type TrackData,
 } from "@/features/landing/constants/tracks-data";
 
@@ -33,13 +35,35 @@ const TRACK_SUBJECTS_URL_MAP: Record<string, string> = {
   "sports-track": "/subjects?track=Sports",
 };
 
-export function TrackDetail({ trackId }: { trackId: string }) {
+interface TrackDetailProps {
+  trackId: string;
+  initialTargetLessons?: number;
+  subjectOverrides?: Record<string, number>;
+}
+
+export function TrackDetail({
+  trackId,
+  initialTargetLessons,
+  subjectOverrides = {},
+}: TrackDetailProps) {
   const track = TRACKS_DATA[trackId];
+  const { data: publicConfig } = usePublicConfigQuery();
+  const effectiveLessons =
+    initialTargetLessons ?? publicConfig?.targetLessonsPerSubject ?? 8;
 
   if (!track) {
     return notFound();
   }
 
+  const canonicalSubjects = getTrackCanonicalSubjects(
+    trackId,
+    effectiveLessons,
+    subjectOverrides
+  );
+  const totalMelcsInTrack = canonicalSubjects.reduce(
+    (sum, s) => sum + s.melcCount,
+    0
+  );
   const subjectsHref = TRACK_SUBJECTS_URL_MAP[trackId] ?? "/subjects";
 
   return (
@@ -55,7 +79,10 @@ export function TrackDetail({ trackId }: { trackId: string }) {
             <span>Back to All Academic Strands</span>
           </Link>
 
-          <Badge variant="outline" className={`${track.pill} border-0 text-xs font-bold px-3 py-1`}>
+          <Badge
+            variant="outline"
+            className={`${track.pill} border-0 text-xs font-bold px-3 py-1`}
+          >
             {track.badge}
           </Badge>
         </div>
@@ -69,7 +96,8 @@ export function TrackDetail({ trackId }: { trackId: string }) {
                   {track.name}
                 </h1>
                 <p className="text-xs sm:text-sm font-bold text-muted-foreground mt-1">
-                  DepEd MATATAG Curriculum • {track.grades}
+                  DepEd K-12 Curriculum • {track.grades} •{" "}
+                  {totalMelcsInTrack.toLocaleString("en-US")} Official Competencies
                 </p>
               </div>
 
@@ -86,7 +114,10 @@ export function TrackDetail({ trackId }: { trackId: string }) {
                 </Button>
               </Link>
               <Link href="/#categories" className="w-full">
-                <Button variant="outline" className="w-full rounded-2xl h-12 font-semibold text-sm">
+                <Button
+                  variant="outline"
+                  className="w-full rounded-2xl h-12 font-semibold text-sm"
+                >
                   View Other Tracks
                 </Button>
               </Link>
@@ -94,43 +125,43 @@ export function TrackDetail({ trackId }: { trackId: string }) {
           </div>
         </div>
 
-        {/* 2-Column Grid: Featured Subjects & Key Competencies */}
+        {/* 2-Column Grid: Canonical Subjects & Key Competencies */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Left Column (2 Cols): Featured Subjects */}
+          {/* Left Column (2 Cols): All Canonical Track Subjects */}
           <div className="lg:col-span-2 space-y-6">
             <div className="flex flex-wrap items-start sm:items-center justify-between gap-2.5">
               <div>
                 <h2 className="text-xl sm:text-2xl font-bold font-heading text-foreground">
-                  Curriculum Subjects & Modules
+                  Subjects &amp; Modules
                 </h2>
                 <p className="text-xs sm:text-sm text-muted-foreground">
-                  Official DepEd MATATAG competencies, lesson modules, and practice drills.
+                  Complete DepEd subject list with live lesson module counts and curriculum competency coverage.
                 </p>
               </div>
               <span className="text-xs font-bold text-primary px-3 py-1 rounded-full bg-primary/10 shrink-0 whitespace-nowrap">
-                {track.subjectsCount}
+                {canonicalSubjects.length} Subjects • {totalMelcsInTrack} Competencies
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {track.featuredSubjects.map((subject) => (
+              {canonicalSubjects.map((subject) => (
                 <div
-                  key={subject.code}
+                  key={subject.slug}
                   className="bg-card rounded-2xl p-5 border border-border shadow-xs hover:border-primary/40 hover:shadow-md transition-all flex flex-col justify-between"
                 >
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded bg-muted text-muted-foreground">
                         {subject.code}
                       </span>
                       <span className="text-[11px] font-semibold text-primary">
-                        {subject.modules} Lessons
+                        {subject.modules} Lessons • {subject.melcCount} Competencies
                       </span>
                     </div>
                     <h3 className="text-base font-bold text-foreground">
                       {subject.title}
                     </h3>
-                    <p className="text-xs text-muted-foreground leading-relaxed">
+                    <p className="text-xs text-muted-foreground leading-relaxed line-clamp-3">
                       {subject.description}
                     </p>
                   </div>
@@ -141,10 +172,10 @@ export function TrackDetail({ trackId }: { trackId: string }) {
                       DepEd Aligned
                     </span>
                     <Link
-                      href={subject.slug ? `/subjects/${subject.slug}` : "/subjects"}
+                      href={`/subjects/${subject.slug}`}
                       className="text-xs font-bold text-primary hover:underline inline-flex items-center gap-1"
                     >
-                      View Subject Scope <ChevronRight className="size-3" />
+                      View Scope <ChevronRight className="size-3" />
                     </Link>
                   </div>
                 </div>
@@ -162,7 +193,7 @@ export function TrackDetail({ trackId }: { trackId: string }) {
                     Socratic AI Tutor for {track.name}
                   </h3>
                   <p className="text-xs text-muted-foreground">
-                    Powered by Google Gemini 3.5 with multi-dialect support (Taglish, English, Cebuano, Ilocano)
+                    Context-aware guidance with multi-dialect support (English, Taglish, Cebuano, Ilocano)
                   </p>
                 </div>
               </div>
@@ -193,7 +224,10 @@ export function TrackDetail({ trackId }: { trackId: string }) {
               </div>
               <ul className="space-y-3">
                 {track.learningGoals.map((goal, idx) => (
-                  <li key={idx} className="flex items-start gap-2.5 text-xs text-muted-foreground leading-relaxed">
+                  <li
+                    key={idx}
+                    className="flex items-start gap-2.5 text-xs text-muted-foreground leading-relaxed"
+                  >
                     <span className="size-1.5 rounded-full bg-primary shrink-0 mt-1.5" />
                     <span>{goal}</span>
                   </li>
@@ -206,12 +240,15 @@ export function TrackDetail({ trackId }: { trackId: string }) {
               <div className="flex items-center gap-2">
                 <GraduationCap className="size-5 text-primary" />
                 <h3 className="text-base font-bold font-heading text-foreground">
-                  College & Career Readiness
+                  College &amp; Career Readiness
                 </h3>
               </div>
               <ul className="space-y-3">
                 {track.careerPathways.map((pathway, idx) => (
-                  <li key={idx} className="flex items-start gap-2.5 text-xs text-muted-foreground leading-relaxed">
+                  <li
+                    key={idx}
+                    className="flex items-start gap-2.5 text-xs text-muted-foreground leading-relaxed"
+                  >
                     <ChevronRight className="size-3.5 text-primary shrink-0 mt-0.5" />
                     <span>{pathway}</span>
                   </li>
@@ -225,7 +262,7 @@ export function TrackDetail({ trackId }: { trackId: string }) {
                 Ready to excel in {track.name}?
               </h4>
               <p className="text-xs text-muted-foreground">
-                Access interactive lesson modules, AI hints, and DepEd DO 015 s. 2026 grade simulations.
+                Access structured lesson modules, AI hints, and our DepEd DO 015 s. 2026 Written-Work &amp; Exam Readiness Estimator.
               </p>
               <Link href={subjectsHref} className="block pt-1">
                 <Button className="w-full rounded-xl text-xs font-bold h-10 shadow-sm">

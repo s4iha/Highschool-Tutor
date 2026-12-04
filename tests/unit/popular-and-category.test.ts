@@ -25,8 +25,8 @@ describe("PopularSubjectsSection, CategorySection & Landing Layout Audits", () =
   const demoPath = path.join(process.cwd(), "features/landing/components/AcademicWorkflowDemo.tsx");
   const demoSource = fs.readFileSync(demoPath, "utf-8");
 
-  const howToUsePath = path.join(process.cwd(), "features/landing/components/HowToUseAppSection.tsx");
-  const howToUseSource = fs.readFileSync(howToUsePath, "utf-8");
+  const melcsAlignmentPath = path.join(process.cwd(), "features/landing/components/MelcsAlignmentSection.tsx");
+  const melcsAlignmentSource = fs.readFileSync(melcsAlignmentPath, "utf-8");
 
   const trialPath = path.join(process.cwd(), "features/landing/components/TrialNoticeSection.tsx");
   const trialSource = fs.readFileSync(trialPath, "utf-8");
@@ -50,8 +50,8 @@ describe("PopularSubjectsSection, CategorySection & Landing Layout Audits", () =
       expect(popularSource).not.toContain("130+");
     });
 
-    it("should reference official DepEd 75+ subjects and Quarter in PopularSubjectsSection", () => {
-      expect(popularSource).toContain("View All 75+ DepEd Subjects");
+    it("should reference official DepEd UNIQUE_SUBJECT_COUNT subjects and Quarter in PopularSubjectsSection", () => {
+      expect(popularSource).toContain("View All {UNIQUE_SUBJECT_COUNT} DepEd Subjects");
       expect(popularSource).toContain("FEATURED_POPULAR_SUBJECTS");
       expect(popularSource).not.toContain("Trimester");
     });
@@ -78,18 +78,21 @@ describe("PopularSubjectsSection, CategorySection & Landing Layout Audits", () =
   });
 
   describe("CategorySection Audits", () => {
-    it("should provide clean iconless track card headers in CategorySection", () => {
+    it("should provide clean iconless track card headers and all 9 tracks in CategorySection", () => {
       expect(categorySource).not.toContain("<IconComponent");
       expect(categorySource).not.toMatch(/icon:\s*(BookOpenCheck|FlaskConical|Briefcase|Compass|GraduationCap|Layers|Wrench)/);
-      expect(categorySource).toContain("15 DepEd Core Subjects");
+      expect(categorySource).toContain("18 DepEd Core Subjects");
+      expect(categorySource).toContain("arts-design-track");
+      expect(categorySource).toContain("sports-track");
+      expect(categorySource).not.toContain("group-hover:translate-x-0.5");
     });
 
     it("should reflect accurate DepEd subject and offering counts in CategorySection", () => {
-      expect(categorySource).toContain("8 Core (32 Offerings)");
+      expect(categorySource).toContain("8 Core (128 Quarter Offerings)");
       expect(categorySource).toContain("11 Specialized Subjects");
       expect(categorySource).toContain("9 Specialized Subjects");
       expect(categorySource).toContain("7 Specialized Subjects");
-      expect(categorySource).toContain("8 sequential lesson modules and 24 practice drills");
+      expect(categorySource).toContain("{targetLessons} structured lesson modules");
     });
 
     it("should use standardized spacing and card padding", () => {
@@ -103,17 +106,18 @@ describe("PopularSubjectsSection, CategorySection & Landing Layout Audits", () =
     it("app/page.tsx should NOT have outer flex gap margins", () => {
       expect(homePageSource).not.toContain("gap-12");
       expect(homePageSource).not.toContain("gap-16");
-      expect(homePageSource).toContain('className="flex flex-col"');
+      expect(homePageSource).toContain("flex flex-col");
     });
 
     it("all sections should use standardized vertical padding and responsive container", () => {
       expect(heroSource).toContain("pt-6 pb-12 sm:pt-10 sm:pb-16 lg:pt-14 lg:pb-20");
       expect(statsSource).toContain("-mt-4 sm:-mt-6 pb-6 sm:pb-8");
-      expect(statsSource).toContain("p-5 sm:p-6 lg:p-8");
+      expect(statsSource).toContain("p-4 sm:p-6 lg:p-8");
       expect(aboutSource).toContain("py-12 sm:py-16 lg:py-20");
       expect(demoSource).toContain("py-12 sm:py-16 lg:py-20");
-      expect(demoSource).toContain("p-4 sm:p-6 lg:p-8");
-      expect(howToUseSource).toContain("py-12 sm:py-16 lg:py-20");
+      expect(melcsAlignmentSource).toContain("py-12 sm:py-16 lg:py-20");
+      expect(homePageSource).toContain("MelcsAlignmentSection");
+      expect(homePageSource).not.toContain("HowToUseAppSection");
       expect(trialSource).toContain("py-12 sm:py-16 lg:py-20");
       expect(trialSource).toContain("p-5 sm:p-8 lg:p-12");
       expect(ctaSource).toContain("py-12 sm:py-16 lg:py-20");

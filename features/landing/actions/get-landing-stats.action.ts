@@ -2,16 +2,19 @@
 
 import { prisma } from "@/lib/prisma";
 import { AppRole } from "@prisma/client";
-import { CATALOG_BASELINE_STATS } from "../constants/catalog-stats";
+import { getPublicPlatformConfig } from "@/features/settings/lib/public-config.server";
+import { buildCatalogStatsFromConfig } from "../constants/catalog-stats";
 import type { LandingStatsResponse } from "../types/landing.types";
 
 /**
- * Server Action to fetch landing page statistics:
- * 1. Attempts to query live student count and quiz attempt count from PostgreSQL.
- * 2. If counts are non-zero, returns live metrics merged with baseline catalog constants (source: "live").
- * 3. On database disconnection, cold start, or zero records, returns verified catalog constants (source: "catalog_fallback").
+ * Server Action to fetch landing page statistics merged with live AdminConfig
+ * (`trialDurationDays`, `monthlyPricePhp`, `targetLessonsPerSubject`) and
+ * authoritative catalog/MELCs totals.
  */
 export async function getLandingStatsAction(): Promise<LandingStatsResponse> {
+  const publicConfig = await getPublicPlatformConfig();
+  const baseStats = buildCatalogStatsFromConfig(publicConfig);
+
   try {
     const [liveStudents, liveQuizzesTaken] = await Promise.all([
       prisma.user.count({
@@ -31,7 +34,7 @@ export async function getLandingStatsAction(): Promise<LandingStatsResponse> {
         success: true,
         source: "live",
         data: {
-          ...CATALOG_BASELINE_STATS,
+          ...baseStats,
           liveStudents,
           liveQuizzesTaken,
         },
@@ -41,18 +44,14 @@ export async function getLandingStatsAction(): Promise<LandingStatsResponse> {
     return {
       success: true,
       source: "catalog_fallback",
-      data: {
-        ...CATALOG_BASELINE_STATS,
-      },
+      data: baseStats,
     };
   } catch (error) {
     console.warn("Unable to fetch live landing stats, falling back to catalog baseline:", error);
     return {
       success: true,
       source: "catalog_fallback",
-      data: {
-        ...CATALOG_BASELINE_STATS,
-      },
+      data: baseStats,
       error: error instanceof Error ? error.message : "Database query failed",
     };
   }

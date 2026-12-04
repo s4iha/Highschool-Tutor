@@ -57,11 +57,11 @@ describe("Schema.org JSON-LD builders", () => {
       expect(q1["@type"]).toBe("Question");
       expect(q1.name).toContain("What is HighSchool Tutor?");
       expect(q1.acceptedAnswer["@type"]).toBe("Answer");
-      expect(q1.acceptedAnswer.text).toContain("MATATAG");
+      expect(q1.acceptedAnswer.text).toContain("DepEd MELCs");
 
       const questionNames = schema.mainEntity.map((q) => q.name);
       expect(questionNames).toContain(
-        "Is HighSchool Tutor aligned with the new DepEd MATATAG curriculum?"
+        "Is HighSchool Tutor aligned with the DepEd MELCs and MATATAG curriculum?"
       );
       expect(questionNames).toContain("How does the Socratic AI tutor help me learn?");
     });

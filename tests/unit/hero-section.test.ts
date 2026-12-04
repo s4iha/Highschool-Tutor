@@ -5,9 +5,9 @@ describe("HeroSection Component Source & Requirements Audit", () => {
   const heroPath = path.join(process.cwd(), "features/landing/components/HeroSection.tsx");
   const heroSource = fs.readFileSync(heroPath, "utf-8");
 
-  it("should have a populated eyebrow badge with DepEd Order No. 015 s. 2026 text and GraduationCap icon", () => {
+  it("should have a populated eyebrow badge with DepEd MELCs & DO 015 s. 2026 text and GraduationCap icon", () => {
     expect(heroSource).toContain("GraduationCap");
-    expect(heroSource).toContain("DepEd Order No. 015, s. 2026 Aligned");
+    expect(heroSource).toContain("DepEd MELCs Aligned • DO 015 s. 2026 Written-Work Readiness");
     // Ensure the empty div anti-pattern is gone
     expect(heroSource).not.toMatch(/<div className="[^"]*rounded-full[^"]*">\s*<\/div>/);
   });
@@ -17,8 +17,9 @@ describe("HeroSection Component Source & Requirements Audit", () => {
     expect(heroSource).toContain("Socratic AI Tutoring");
   });
 
-  it("should feature primary PLG CTA 'Start 30-Day Free Trial' with friction-reducing microcopy", () => {
-    expect(heroSource).toContain("Start 30-Day Free Trial");
+  it("should feature dynamic trialDurationDays PLG CTA 'Start {trialDays}-Day Free Trial' with friction-reducing microcopy", () => {
+    expect(heroSource).toContain("usePublicConfigQuery");
+    expect(heroSource).toContain("Start {trialDays}-Day Free Trial");
     expect(heroSource).toContain("₱0 upfront • No credit card required • Cancel anytime");
   });
 

@@ -15,6 +15,7 @@ import {
   HelpCircle,
 } from "lucide-react";
 import { CtaBanner } from "./CtaBanner";
+import { UNIQUE_SUBJECT_COUNT } from "@/features/curriculum/utils/curriculum-data";
 
 export function HowItWorks() {
   const steps = [
@@ -23,7 +24,7 @@ export function HowItWorks() {
       title: "Select Your Grade Level & Strand",
       badge: "Step 1: Curriculum Setup",
       description:
-        "Choose your Junior High (Grades 7–10) or Senior High (Grades 11–12 STEM, ABM, HUMSS, GAS, TVL) grade level and target subjects from our comprehensive 75+ DepEd curriculum catalog.",
+        `Choose your Junior High (Grades 7–10) or Senior High (Grades 11–12 STEM, ABM, HUMSS, GAS, Arts & Design, Sports, TVL) grade level and target subjects from our ${UNIQUE_SUBJECT_COUNT}-subject DepEd MELCs curriculum catalog.`,
       icon: BookOpen,
       color: "bg-primary text-primary-foreground",
       accent: "text-primary",
@@ -43,22 +44,22 @@ export function HowItWorks() {
       color: "bg-indigo-600 text-white",
       accent: "text-indigo-600 dark:text-indigo-400",
       points: [
-        "8 structured lessons covering all competencies, formulas, and key summaries",
-        "24 practice quizzes with verified DepEd-aligned answer keys",
+        "Structured lessons grounded in official DepEd MELCs competencies and CG codes",
+        "Adaptive Study Mode and timed Exam Mode quizzes with verified answer keys",
         "PostgreSQL cache-first persistence for blazing-fast instant loading",
       ],
     },
     {
       step: "03",
-      title: "Real-Time Socratic AI & Transmutation",
+      title: "Socratic AI & Written-Work Readiness",
       badge: "Step 3: Interactive Tutoring",
       description:
-        "Receive instant grading, step-by-step Socratic hints with 'Bakit Mali Ito?', dialect translations (English, Filipino, Taglish, Cebuano, Ilocano), and DepEd DO 015 s. 2026 transmuted scores.",
+        "Receive instant grading, step-by-step Socratic hints with 'Bakit Mali Ito?', dialect translations (English, Filipino, Taglish, Cebuano, Ilocano), and an estimated DepEd DO 015 s. 2026 Written-Work readiness score.",
       icon: Bot,
       color: "bg-purple-600 text-white",
       accent: "text-purple-600 dark:text-purple-400",
       points: [
-        "Instant score evaluation with DepEd DO 015 s. 2026 grade transmutation",
+        "Instant score evaluation alongside DepEd Written-Work & Exam readiness estimates",
         "'Bakit Mali Ito?' Socratic AI hints that guide without spoiling answers",
         "Multi-dialect explanations in English, Filipino, Taglish, Cebuano, and Ilocano",
       ],
@@ -86,7 +87,7 @@ export function HowItWorks() {
       questions: [
         {
           q: "What is HighSchool Tutor?",
-          a: "HighSchool Tutor is an AI-powered classroom study companion designed for Philippine Junior and Senior High School students (Grades 7 to 12). It provides 75+ DepEd K-12 MATATAG aligned subjects with structured lesson modules, verified practice quizzes, and real-time Socratic AI guidance.",
+          a: "HighSchool Tutor is an AI-powered study companion designed for Philippine Junior and Senior High School students (Grades 7 to 12). It covers 107 DepEd subjects with 100% MELCs-tailored structured lesson modules, practice quizzes, and real-time Socratic AI guidance.",
         },
         {
           q: "Is HighSchool Tutor aligned with the new DepEd MATATAG curriculum?",
@@ -110,8 +111,8 @@ export function HowItWorks() {
           a: "HighSchool Tutor is designed strictly for study, concept mastery, and exam preparation. Using it to practice and test your understanding is encouraged. However, students should never copy AI-generated text for submission in graded classroom assignments.",
         },
         {
-          q: "How are grades transmuted on the platform?",
-          a: "Quiz scores are automatically processed through the official DepEd Order No. 015, s. 2026 transmutation scale, showing both the raw percentage and the official transmuted grade descriptor.",
+          q: "How does the DepEd Written-Work & Exam Readiness Estimator work?",
+          a: "Quiz scores are evaluated through our DepEd Order No. 015, s. 2026 Written-Work & Exam Readiness Estimator, showing both your raw percentage and estimated DepEd readiness descriptor.",
         },
       ],
     },
@@ -132,7 +133,7 @@ export function HowItWorks() {
           </h1>
 
           <p className="mt-6 text-lg sm:text-xl text-muted-foreground max-w-3xl mx-auto font-normal leading-relaxed">
-            From selecting your Junior or Senior High track to mastering competencies with Socratic AI guidance, DepEd DO 015 transmutation, and comprehensive study tools.
+            From selecting your Junior or Senior High track to mastering MELCs competencies with Socratic AI guidance, Written-Work readiness benchmarks, and structured study tools.
           </p>
 
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">

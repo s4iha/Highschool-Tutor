@@ -140,8 +140,8 @@ export default async function Image() {
               color: "#CBD5E1",
             }}
           >
-            Master Junior and Senior High School subjects with 130+ DepEd-aligned modules,
-            24 practice quizzes per lesson, and real-time Google Gemini Socratic tutoring.
+            Master Junior and Senior High School subjects with 100% DepEd MELCs-tailored
+            lessons, practice quizzes, and real-time Socratic AI tutoring.
           </div>
         </div>
 
@@ -182,7 +182,7 @@ export default async function Image() {
                 color: "#E2E8F0",
               }}
             >
-              130+ Core & Applied Subjects
+              107 Subjects • 100% MELCs-Tailored
             </div>
             <div
               style={{

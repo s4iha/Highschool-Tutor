@@ -1,6 +1,7 @@
 export { HeroSection } from "./HeroSection";
 export { StatsBar } from "./StatsBar";
 export { AboutSection } from "./AboutSection";
+export { MelcsAlignmentSection } from "./MelcsAlignmentSection";
 export { CategorySection } from "./CategorySection";
 export { PopularSubjectsSection } from "./PopularSubjectsSection";
 export { AcademicWorkflowDemo } from "./AcademicWorkflowDemo";

@@ -48,7 +48,7 @@ export function Footer() {
             </Link>
 
             <p className="text-xs sm:text-sm text-muted-foreground max-w-sm leading-relaxed">
-              Standardized Philippine High School curriculum platform covering Grades 7 to 12. Providing 12 sequential lesson modules, 24 verified quizzes, and real-time Socratic AI explanations.
+              Philippine High School curriculum companion covering Grades 7 to 12 across 107 DepEd subjects, 3,878 official MELCs competencies, and real-time Socratic AI explanations.
             </p>
 
             <div className="pt-2 flex flex-wrap items-center gap-2">
@@ -159,7 +159,7 @@ export function Footer() {
                 DepEd Updates
               </h5>
               <p className="text-[11px] text-muted-foreground leading-snug">
-                DepEd MATATAG curriculum and DO 015 s. 2026 transmutation standards.
+                DepEd DO 015 s. 2026 curriculum alignment and Written-Work readiness benchmarks.
               </p>
             </div>
           </div>

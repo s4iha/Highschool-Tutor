@@ -13,9 +13,13 @@ import {
   Clock,
   Globe,
 } from "lucide-react";
+import { usePublicConfigQuery } from "@/features/settings";
+import { UNIQUE_SUBJECT_COUNT } from "@/features/curriculum/utils/curriculum-data";
 
 export function TermsOfService() {
   const [activeSection, setActiveSection] = useState("acceptance");
+  const { data: publicConfig } = usePublicConfigQuery();
+  const trialDays = publicConfig?.trialDurationDays ?? 30;
 
   const sections = [
     { id: "acceptance", title: "1. Acceptance & Educational Scope", icon: BookOpen },
@@ -191,16 +195,16 @@ export function TermsOfService() {
                     <Scale className="w-5 h-5" />
                   </div>
                   <h2 className="text-xl sm:text-2xl font-black text-foreground font-heading tracking-tight">
-                    4. DepEd DO 015 s. 2026 Transmutation System
+                    4. DepEd DO 015 s. 2026 Written-Work &amp; Exam Readiness Estimator
                   </h2>
                 </div>
                 <div className="space-y-3 text-xs sm:text-sm text-muted-foreground leading-relaxed">
                   <p>
-                    Our platform incorporates transmutation calculations based on <strong>DepEd Order No. 015, series of 2026</strong> (MATATAG Classroom Assessment and Grading Guidelines).
+                    Our platform provides a quiz readiness estimator informed by <strong>DepEd Order No. 015, series of 2026</strong> alongside raw percentage scores.
                   </p>
                   <ul className="list-disc list-inside space-y-1.5 pl-2">
-                    <li>Transmuted percentage scores and performance descriptor calculations generated on practice exams are for illustrative self-assessment purposes.</li>
-                    <li>Official DepEd quarter grades are determined solely by your registered school teachers in accordance with your school division’s official grading policies.</li>
+                    <li>Estimated DepEd Written-Work readiness percentages and descriptors on practice and exam quizzes are strictly for self-assessment and study planning.</li>
+                    <li>Official DepEd quarter grades incorporate Performance Tasks and Quarterly Assessments determined solely by your registered school teachers.</li>
                   </ul>
                 </div>
               </article>
@@ -220,8 +224,8 @@ export function TermsOfService() {
                 </div>
                 <div className="space-y-3 text-xs sm:text-sm text-muted-foreground leading-relaxed">
                   <ul className="list-disc list-inside space-y-1.5 pl-2">
-                    <li><strong>30-Day Free Trial:</strong> New student accounts receive an all-access 30-day trial with unrestricted access to all 75+ DepEd Junior &amp; Senior High subjects, lesson modules, practice quizzes, and Socratic AI guidance.</li>
-                    <li><strong>Premium Tier:</strong> Upgrading to a Monthly or Annual pass maintains unlimited access to all subjects, lesson summaries, verified quizzes, and DepEd DO 015 gradebook evaluations following the trial period.</li>
+                    <li><strong>{trialDays}-Day Free Trial:</strong> New student accounts receive an all-access {trialDays}-day trial with unrestricted access to all {UNIQUE_SUBJECT_COUNT} DepEd Junior &amp; Senior High subjects, MELCs-aligned lesson modules, practice quizzes, and Socratic AI guidance.</li>
+                    <li><strong>Premium Tier:</strong> Upgrading to a Monthly or Annual pass maintains unlimited access to all subjects, lesson summaries, verified quizzes, and DepEd Written-Work readiness evaluations following the trial period.</li>
                     <li><strong>Subscription Billing:</strong> Premium subscriptions are billed on a recurring or one-time basis as specified at checkout. Subscriptions may be cancelled at any time through your dashboard settings.</li>
                   </ul>
                 </div>

@@ -11,11 +11,11 @@ describe("Landing Stats Schemas & Catalog Constants Validation", () => {
       const result = CatalogBaselineStatsSchema.safeParse(CATALOG_BASELINE_STATS);
       expect(result.success).toBe(true);
       if (result.success) {
-        expect(result.data.totalSubjects).toBe("75+");
-        expect(result.data.practiceDrills).toBe("1,800+");
-        expect(result.data.lessonModules).toBe("600+");
+        expect(result.data.totalSubjects).toBe("107");
+        expect(result.data.practiceDrills).toBe("100%");
+        expect(result.data.lessonModules).toBe("8");
         expect(result.data.curriculumStandard).toBe("30 Days");
-        expect(result.data.standardSubtext).toBe("₱0 upfront • Full curriculum access");
+        expect(result.data.standardSubtext).toBe("₱0 upfront • ₱299/mo after trial");
       }
     });
 

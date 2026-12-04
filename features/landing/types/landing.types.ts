@@ -4,14 +4,14 @@ import type React from "react";
  * Authoritative static baseline statistics derived from the verified DepEd MATATAG curriculum.
  */
 export interface CatalogBaselineStats {
-  readonly totalSubjects: string;       // e.g. "75+"
-  readonly subjectSubtext: string;      // e.g. "8 JHS Core + 67 SHS Strands"
-  readonly practiceDrills: string;      // e.g. "1,800+"
-  readonly drillsSubtext: string;       // e.g. "24 verified drills per subject"
-  readonly lessonModules: string;       // e.g. "600+"
-  readonly modulesSubtext: string;      // e.g. "8 structured lessons per subject"
-  readonly curriculumStandard: string;  // e.g. "100% DepEd DO 015 s. 2026"
-  readonly standardSubtext: string;     // e.g. "Official MATATAG Transmutation"
+  readonly totalSubjects: string;       // e.g. "107"
+  readonly subjectSubtext: string;      // e.g. "8 JHS Core + 99 SHS Across 9 Tracks"
+  readonly practiceDrills: string;      // e.g. "100%"
+  readonly drillsSubtext: string;       // e.g. "Quizzes & lessons tailored to DepEd MELCs"
+  readonly lessonModules: string;       // e.g. "8"
+  readonly modulesSubtext: string;      // e.g. "Structured lessons & quizzes per course"
+  readonly curriculumStandard: string;  // e.g. "30 Days"
+  readonly standardSubtext: string;     // e.g. "₱0 upfront • ₱299/mo after trial"
   readonly trialTerms: string;          // e.g. "30-Day Free Pass"
   readonly trialSubtext: string;        // e.g. "₱0 upfront • No card required"
 }
@@ -30,6 +30,10 @@ export interface LiveEngagementMetrics {
 export interface LandingStatsData extends CatalogBaselineStats {
   liveStudents?: number;
   liveQuizzesTaken?: number;
+  targetLessonsPerSubject?: number;
+  trialDurationDays?: number;
+  monthlyPricePhp?: number;
+  annualPricePhp?: number;
 }
 
 /**
@@ -65,6 +69,8 @@ export interface TrackCategoryDefinition {
     | "humss-strand"
     | "shs-core"
     | "gas-strand"
+    | "arts-design-track"
+    | "sports-track"
     | "tvl-track";
   name: string;
   count: string;

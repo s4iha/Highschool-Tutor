@@ -12,7 +12,6 @@ import {
   BookOpenCheck,
   GraduationCap,
   ArrowRight,
-  Sparkles,
   ChevronRight,
 } from "lucide-react";
 
@@ -46,7 +45,7 @@ export default function TracksIndexPage() {
         {/* Hero Section */}
         <div className="text-center max-w-3xl mx-auto space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-xs font-bold text-primary">
-            <Sparkles className="w-3.5 h-3.5" />
+            <BookOpenCheck className="w-3.5 h-3.5" />
             <span>DepEd DO 015 s. 2026 MATATAG Curriculum</span>
           </div>
           <h1 className="text-3xl sm:text-5xl font-black text-foreground tracking-tight">

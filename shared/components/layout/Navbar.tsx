@@ -101,7 +101,7 @@ export function Navbar() {
               openUpgradeModal({
                 featureName: "All High School Subjects",
                 reason:
-                  "Upgrade to Premium to unlock all 130+ DepEd subjects and unlimited AI tutoring.",
+                  "Upgrade to Premium to unlock all 107 DepEd subjects and unlimited AI tutoring.",
               })
             }
             className="hidden sm:inline-flex gap-1.5 rounded-xl text-xs border-primary/30 text-primary hover:bg-primary/10"
@@ -179,7 +179,7 @@ export function Navbar() {
                 openUpgradeModal({
                   featureName: "All High School Subjects",
                   reason:
-                    "Upgrade to Premium to unlock all 130+ DepEd subjects and unlimited AI tutoring.",
+                    "Upgrade to Premium to unlock all 107 DepEd subjects and unlimited AI tutoring.",
                 });
               }}
               className="w-full justify-center gap-2 rounded-xl text-xs border-primary/30 text-primary hover:bg-primary/10 py-2.5 h-auto"

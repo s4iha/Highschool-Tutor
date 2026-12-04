@@ -2,12 +2,14 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/lib/session";
 import { isAdminRole } from "@/features/auth/lib/rbac";
 import { buildPageMetadata } from "@/features/seo";
+import { getPublicPlatformConfig } from "@/features/settings/lib/public-config.server";
+import { getLandingStatsAction } from "@/features/landing/actions/get-landing-stats.action";
 import {
   HeroSection,
   StatsBar,
   AboutSection,
+  MelcsAlignmentSection,
   AcademicWorkflowDemo,
-  HowToUseAppSection,
   CategorySection,
   PopularSubjectsSection,
   TrialNoticeSection,
@@ -19,7 +21,7 @@ export const dynamic = "force-dynamic";
 export const metadata = buildPageMetadata({
   title: "HighSchool Tutor - DepEd K-12 AI Learning Platform",
   description:
-    "Master Junior and Senior High School subjects with DepEd-aligned quizzes and real-time Google Gemini Socratic tutoring.",
+    "Master Junior and Senior High School subjects with DepEd MELCs-aligned lessons, practice quizzes, and real-time Google Gemini Socratic tutoring.",
   path: "/",
 });
 
@@ -32,34 +34,39 @@ export default async function HomePage() {
     redirect("/dashboard");
   }
 
+  const [publicConfig, landingStats] = await Promise.all([
+    getPublicPlatformConfig(),
+    getLandingStatsAction(),
+  ]);
+
   return (
-    <div className="flex flex-col">
-      {/* 1. Hero Experience (PLG Value Proposition & Frictionless Trial CTA) */}
-      <HeroSection />
+    <div className="flex flex-col overflow-x-clip">
+      {/* 1. Hero Experience (PLG Value Proposition & Dynamic Trial CTA) */}
+      <HeroSection initialConfig={publicConfig} />
 
-      {/* 2. Stats Bar (Proof-Stacked Verified Curriculum Realities & Live Counts) */}
-      <StatsBar />
+      {/* 2. Stats Bar (Verified Curriculum Realities & Live Config) */}
+      <StatsBar initialData={landingStats.data} />
 
-      {/* 3. Problem & Solution Framing (Why DepEd Students Struggle with Exams) */}
-      <AboutSection />
+      {/* 3. Problem & Solution Framing */}
+      <AboutSection initialConfig={publicConfig} />
 
-      {/* 4. Interactive Product Preview BEFORE Signup Wall (Socratic AI & DO 015 Demo) */}
-      <AcademicWorkflowDemo />
+      {/* 4. Official DepEd MELCs Alignment Showcase */}
+      <MelcsAlignmentSection />
 
-      {/* 5. Student Onboarding Guide (4-Step Learning Workflow) */}
-      <HowToUseAppSection />
+      {/* 5. Consolidated 5-Step Learning Pipeline */}
+      <AcademicWorkflowDemo initialConfig={publicConfig} />
 
-      {/* 6. Academic Tracks & Strands (7 Verified DepEd Tracks) */}
-      <CategorySection />
+      {/* 6. Academic Tracks & Strands (All 9 DepEd Tracks) */}
+      <CategorySection initialConfig={publicConfig} />
 
-      {/* 7. Popular High School Subjects (DepEd Quarter 1 & 8-Lesson Modules) */}
+      {/* 7. Popular High School Subjects */}
       <PopularSubjectsSection />
 
-      {/* 8. 30-Day Free Trial & Transparent Subscription Pricing */}
-      <TrialNoticeSection />
+      {/* 8. Dynamic Free Trial & Transparent Subscription Pricing */}
+      <TrialNoticeSection initialConfig={publicConfig} />
 
       {/* 9. Final High-Converting Trial Action Push */}
-      <CtaBanner />
+      <CtaBanner initialConfig={publicConfig} />
     </div>
   );
 }
