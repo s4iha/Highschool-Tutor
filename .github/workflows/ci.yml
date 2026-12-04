@@ -90,6 +90,12 @@ jobs:
       - name: Apply Tracked Prisma Migrations
         run: npx prisma migrate deploy
 
+      - name: Run Prisma Seed
+        run: npx prisma db seed
+
+      - name: Run Production Admin Sync Script
+        run: npx tsx scripts/ensure-admin.ts --reset-password
+
       - name: Run Integration Test Suite
         run: npm run test:integration
 
@@ -197,12 +203,58 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # Job 5: CI Gate Status
+  # Job 5: Docker Runner Container Verification
+  # ---------------------------------------------------------------------------
+  docker-verify:
+    name: Docker Runner Container Verification
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: highschool_tutor_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Build Production Docker Image
+        run: docker build -t highschool-tutor:ci-test .
+
+      - name: Verify Container Runtime Scripts Inside Runner Image
+        run: |
+          docker run --rm --network host \
+            -e DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5432/highschool_tutor_test?sslmode=disable" \
+            -e ADMIN_EMAIL="admin@highschooltutor.ph" \
+            -e ADMIN_PASSWORD="CiTestPassword2026!" \
+            -e SUPER_ADMIN_EMAILS="admin@highschooltutor.ph" \
+            highschool-tutor:ci-test \
+            sh -c '
+              set -eu
+              npx prisma migrate deploy
+              npx prisma db seed
+              npx tsx scripts/ensure-admin.ts --reset-password
+              npx tsx scripts/promote-super-admin.ts admin@highschooltutor.ph --role=SUPER_ADMIN
+              npx tsx scripts/apply-rls-ai-credits.ts
+              npx tsx scripts/apply-rls-quiz-sessions.ts
+            '
+
+  # ---------------------------------------------------------------------------
+  # Job 6: CI Gate Status
   # ---------------------------------------------------------------------------
   ci-status:
     name: CI Pipeline Status
     runs-on: ubuntu-latest
-    needs: [code-quality, integration, build-verification, e2e]
+    needs: [code-quality, integration, build-verification, e2e, docker-verify]
     if: always()
     steps:
       - name: Evaluate Pipeline Results
@@ -210,7 +262,8 @@ jobs:
           if [ "${{ needs.code-quality.result }}" != "success" ] || \
              [ "${{ needs.integration.result }}" != "success" ] || \
              [ "${{ needs.build-verification.result }}" != "success" ] || \
-             [ "${{ needs.e2e.result }}" != "success" ]; then
+             [ "${{ needs.e2e.result }}" != "success" ] || \
+             [ "${{ needs.docker-verify.result }}" != "success" ]; then
             echo "CI pipeline failed. One or more parallel jobs did not succeed."
             exit 1
           fi
