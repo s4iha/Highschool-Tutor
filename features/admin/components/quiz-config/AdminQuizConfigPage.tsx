@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   FileQuestion,
   Search,
@@ -13,10 +14,17 @@ import {
   HelpCircle,
   BookOpen,
   RefreshCw,
+  ShieldCheck,
+  Clock,
+  Lock,
+  ArrowRight,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { SUBJECTS } from "@/features/curriculum/utils/curriculum-data";
 import { getLessonsAction } from "@/features/curriculum/actions/curriculum.actions";
+import { usePublicConfigQuery } from "@/features/settings";
+import { useUser } from "@/features/auth/hooks/useUser";
+import { isSuperAdminRole } from "@/features/auth/lib/rbac";
 import {
   useAdminQuizDetailQuery,
   useUpdateQuizConfigMutation,
@@ -263,6 +271,12 @@ export function AdminQuizConfigPage() {
   const [selectedLesson, setSelectedLesson] = React.useState(1);
   const [lessonSearch, setLessonSearch] = React.useState("");
 
+  const { data: publicConfig } = usePublicConfigQuery();
+  const { user } = useUser();
+  const isSuperAdmin = isSuperAdminRole(user?.role);
+  const examItems = publicConfig?.examModeQuestionCount ?? 30;
+  const examMinutes = publicConfig?.examModeTimeLimitMinutes ?? 60;
+
   const selectedSubject = React.useMemo(() => {
     return SUBJECTS.find((s) => s.slug === selectedSubjectSlug) || SUBJECTS[0];
   }, [selectedSubjectSlug]);
@@ -345,6 +359,51 @@ export function AdminQuizConfigPage() {
             Curate questions, correct answers, and Socratic hints for all 130+ DepEd subjects.
           </p>
         </div>
+      </div>
+
+      {/* Read-Only Exam Mode Policy Banner */}
+      <div className="p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start sm:items-center gap-3">
+          <div className="size-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <ShieldCheck className="size-4" />
+          </div>
+          <div className="space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-foreground">
+                Global Exam Mode Policy
+              </span>
+              <Badge variant="outline" className="text-[10px] font-mono gap-1 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 bg-emerald-500/10">
+                <Lock className="size-2.5" />
+                {examItems} Items
+              </Badge>
+              <Badge variant="outline" className="text-[10px] font-mono gap-1 border-border/70 text-foreground">
+                <Clock className="size-2.5 text-primary" />
+                {examMinutes > 0 ? `${examMinutes} mins` : "Untimed"}
+              </Badge>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Students cannot alter Exam Mode item counts or duration. Smaller quiz banks automatically top up with MELCs-aligned questions.
+            </p>
+          </div>
+        </div>
+
+        {isSuperAdmin ? (
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="rounded-xl text-xs font-semibold gap-1.5 shrink-0 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
+          >
+            <Link href="/admin/settings">
+              <span>Configure in Settings</span>
+              <ArrowRight className="size-3.5" />
+            </Link>
+          </Button>
+        ) : (
+          <Badge variant="secondary" className="text-[10px] font-semibold shrink-0 self-start sm:self-center">
+            Read-Only · Managed by Super Admin
+          </Badge>
+        )}
       </div>
 
       {/* Subject Filter & Summary Bar */}

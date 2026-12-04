@@ -12,6 +12,8 @@ const DEFAULT_CONFIG = {
   targetLessonsPerSubject: 8,
   trialDurationDays: 30,
   availableQuestionCounts: "5, 10, 15, 20",
+  examModeQuestionCount: 30,
+  examModeTimeLimitMinutes: 60,
   gcashReceiverNumber: "0917-888-4321",
   gcashAccountName: "HIGHSCHOOL TUTOR PH",
   mayaReceiverNumber: "0918-999-8765",

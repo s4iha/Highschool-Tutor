@@ -57,6 +57,9 @@ export async function GET(
         lessonNumber: quiz.lessonNumber,
         lessonTitle: quiz.lessonTitle,
         questions: quiz.questions,
+        melcVersion: quiz.melcVersion,
+        isAdminCurated: quiz.isAdminCurated,
+        updatedAt: quiz.updatedAt?.toISOString(),
         createdAt: quiz.createdAt.toISOString(),
       },
     });
@@ -110,12 +113,14 @@ export async function PATCH(
         update: {
           lessonTitle,
           questions: questions as unknown as object,
+          isAdminCurated: true,
         },
         create: {
           subjectSlug: slug,
           lessonNumber,
           lessonTitle,
           questions: questions as unknown as object,
+          isAdminCurated: true,
         },
       });
     });

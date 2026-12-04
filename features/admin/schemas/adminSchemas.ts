@@ -12,6 +12,18 @@ export const AdminConfigUpdateSchema = z.object({
   targetLessonsPerSubject: z.number().int().min(1, "Must allow at least 1 lesson per subject").max(30).optional(),
   trialDurationDays: z.number().int().min(1, "Trial duration must be at least 1 day").max(365).optional(),
   availableQuestionCounts: z.string().min(1, "Question counts string required").optional(),
+  examModeQuestionCount: z
+    .number()
+    .int()
+    .min(10, "Exam mode requires at least 10 items")
+    .max(100, "Exam mode supports up to 100 items")
+    .optional(),
+  examModeTimeLimitMinutes: z
+    .number()
+    .int()
+    .min(0, "Time limit cannot be negative (0 = untimed)")
+    .max(240, "Maximum exam time limit is 240 minutes")
+    .optional(),
   gcashReceiverNumber: z.string().min(10, "Invalid GCash number format").optional(),
   gcashAccountName: z.string().min(2, "Account name required").optional(),
   mayaReceiverNumber: z.string().min(10, "Invalid Maya number format").optional(),

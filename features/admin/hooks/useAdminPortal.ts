@@ -13,6 +13,7 @@ import {
   getSubjectLessonMaterialsAction,
   saveLessonMaterialAction,
   generateLessonMaterialAiAction,
+  regenerateSubjectLessonsMelcsAction,
   type LessonMaterialData,
 } from "@/features/curriculum/actions/lesson-material.actions";
 
@@ -53,6 +54,8 @@ export interface AdminSettingsData {
   targetLessonsPerSubject: number;
   trialDurationDays: number;
   availableQuestionCounts: string;
+  examModeQuestionCount: number;
+  examModeTimeLimitMinutes: number;
   gcashReceiverNumber: string;
   gcashAccountName: string;
   mayaReceiverNumber: string;
@@ -129,6 +132,9 @@ export interface QuizConfigDetail {
   lessonTitle: string;
   subjectName?: string;
   questions: QuizQuestionItem[];
+  melcVersion?: string | null;
+  isAdminCurated?: boolean;
+  updatedAt?: string;
   createdAt?: string;
 }
 
@@ -549,6 +555,10 @@ export interface AdminLessonMaterialItem {
   lessonNumber: number;
   lessonTitle: string;
   summary: string | null;
+  melcCodes?: string[] | null;
+  melcCompetencies?: string[] | null;
+  melcVersion?: string | null;
+  isAdminCurated?: boolean;
   updatedAt: Date;
 }
 
@@ -623,18 +633,31 @@ export function useGenerateLessonMaterialMutation() {
       slug,
       lessonNumber,
       lessonTitleOverride,
+      forceOverwriteCurated = false,
     }: {
       slug: string;
       lessonNumber: number;
       lessonTitleOverride?: string;
+      forceOverwriteCurated?: boolean;
     }) => {
-      const res = await generateLessonMaterialAiAction(slug, lessonNumber, lessonTitleOverride);
+      const res = await generateLessonMaterialAiAction(
+        slug,
+        lessonNumber,
+        lessonTitleOverride,
+        forceOverwriteCurated
+      );
+      if (res.requiresConfirmation) {
+        return { requiresConfirmation: true as const, material: undefined };
+      }
       if (!res.success) {
         throw new Error(res.error || "Failed to generate lesson material");
       }
-      return res.material;
+      return { requiresConfirmation: false as const, material: res.material };
     },
-    onSuccess: (_, variables) => {
+    onSuccess: (data, variables) => {
+      if (data.requiresConfirmation) {
+        return;
+      }
       queryClient.invalidateQueries({
         queryKey: ["admin", "lesson-materials", "subject", variables.slug],
       });
@@ -644,12 +667,54 @@ export function useGenerateLessonMaterialMutation() {
       queryClient.invalidateQueries({
         queryKey: ["curriculum", "lesson-material", variables.slug, variables.lessonNumber],
       });
-      toast.success("AI Lesson Generated", {
-        description: `Generated comprehensive study material for Lesson ${variables.lessonNumber}.`,
+      toast.success("MELCs Lesson Generated", {
+        description: `Generated DepEd MELCs study material for Lesson ${variables.lessonNumber}.`,
       });
     },
     onError: (err: Error) => {
       toast.error("Generation Failed", { description: err.message });
+    },
+  });
+}
+
+export function useRegenerateSubjectLessonsMelcsMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      slug,
+      overwriteCurated = false,
+      forceAi = false,
+    }: {
+      slug: string;
+      overwriteCurated?: boolean;
+      forceAi?: boolean;
+    }) => {
+      const res = await regenerateSubjectLessonsMelcsAction(slug, {
+        overwriteCurated,
+        forceAi,
+      });
+      if (!res.success) {
+        throw new Error(res.error || "Failed to bulk generate MELCs lessons");
+      }
+      return res;
+    },
+    onSuccess: (res, variables) => {
+      queryClient.invalidateQueries({
+        queryKey: ["admin", "lesson-materials", "subject", variables.slug],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["curriculum", "lessons", variables.slug],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["lessons", variables.slug],
+      });
+      toast.success("MELCs Subject Generation Complete", {
+        description: `Generated ${res.generatedCount} · Preserved ${res.skippedCuratedCount} curated · Skipped ${res.skippedAlreadyAlignedCount} aligned`,
+      });
+    },
+    onError: (err: Error) => {
+      toast.error("Bulk Generation Failed", { description: err.message });
     },
   });
 }
