@@ -13,7 +13,9 @@
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "melcs:build": "tsx scripts/build-melcs-index.ts",
+    "melcs:pregenerate": "tsx scripts/pregenerate-melcs-lessons.ts"
   },
   "prisma": {
     "seed": "npx tsx prisma/seed.ts"

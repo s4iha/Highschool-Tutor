@@ -27,10 +27,16 @@ export const lessonSchema = z.object({
   title: z.string().min(3),
   summary: z.string().min(10),
   keyConcepts: z.array(z.string()).min(1),
+  melcCodes: z.array(z.string()).optional(),
+  melcCompetencies: z.array(z.string()).optional(),
+  contentStandards: z.array(z.string()).optional(),
+  weekRange: z.string().optional(),
+  component: z.string().optional(),
 });
 
 export const askTutorInputSchema = z.object({
   subjectSlug: z.string(),
+  lessonNumber: z.number().int().min(1).optional(),
   lessonTitle: z.string(),
   question: z.string(),
   options: z.record(z.string(), z.string()),
