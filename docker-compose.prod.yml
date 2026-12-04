@@ -35,6 +35,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-highschool_tutor_prod}?schema=public
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      SUPER_ADMIN_EMAILS: ${SUPER_ADMIN_EMAILS:-}
     depends_on:
       db:
         condition: service_healthy
@@ -85,6 +86,7 @@ services:
       TUTOR_RATE_LIMIT_PER_MIN: ${TUTOR_RATE_LIMIT_PER_MIN:-10}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      SUPER_ADMIN_EMAILS: ${SUPER_ADMIN_EMAILS:-}
     depends_on:
       db:
         condition: service_healthy

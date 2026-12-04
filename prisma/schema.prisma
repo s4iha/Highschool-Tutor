@@ -290,12 +290,23 @@ model CachedLesson {
   subjectSlug    String   @unique
   subjectLabel   String
   lessons        Json
+  targetLessons  Int?     @map("target_lessons")
   melcVersion    String?
   isAdminCurated Boolean  @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @default(now()) @updatedAt
 
   @@map("cached_lessons")
+}
+
+model SubjectLessonOverride {
+  subjectSlug   String   @id
+  targetLessons Int
+  updatedById   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("subject_lesson_overrides")
 }
 
 model CachedQuiz {
