@@ -34,6 +34,49 @@ export const AdminConfigUpdateSchema = z.object({
 
 export type AdminConfigUpdateInput = z.infer<typeof AdminConfigUpdateSchema>;
 
+export const QuizGlobalSettingsSchema = AdminConfigUpdateSchema.pick({
+  availableQuestionCounts: true,
+  examModeQuestionCount: true,
+  examModeTimeLimitMinutes: true,
+}).refine(
+  (data) =>
+    data.availableQuestionCounts !== undefined ||
+    data.examModeQuestionCount !== undefined ||
+    data.examModeTimeLimitMinutes !== undefined,
+  { message: "At least one quiz setting must be provided" }
+);
+
+export type QuizGlobalSettingsInput = z.infer<typeof QuizGlobalSettingsSchema>;
+
+export const LessonConfigPatchSchema = z
+  .object({
+    targetLessonsPerSubject: z
+      .number()
+      .int()
+      .min(1, "Must allow at least 1 lesson per subject")
+      .max(30, "Maximum 30 lessons per subject")
+      .optional(),
+    subjectSlug: z.string().min(1).optional(),
+    subjectTargetLessons: z
+      .number()
+      .int()
+      .min(1, "Must allow at least 1 lesson per subject")
+      .max(30, "Maximum 30 lessons per subject")
+      .nullable()
+      .optional(),
+  })
+  .refine(
+    (data) =>
+      data.targetLessonsPerSubject !== undefined ||
+      (data.subjectSlug !== undefined && data.subjectTargetLessons !== undefined),
+    {
+      message:
+        "Provide targetLessonsPerSubject or subjectSlug with subjectTargetLessons",
+    }
+  );
+
+export type LessonConfigPatchInput = z.infer<typeof LessonConfigPatchSchema>;
+
 export const AdminEnrollStudentSchema = z.object({
   email: z.string().email("Valid email is required"),
   name: z.string().optional(),

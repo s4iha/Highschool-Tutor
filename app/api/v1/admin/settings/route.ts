@@ -1,7 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { prisma, runAsAdmin } from "@/lib/prisma";
 import { AdminConfigUpdateSchema } from "@/features/admin/schemas/adminSchemas";
-import { requireAdmin, requireSuperAdmin } from "@/features/auth/lib/rbac-server";
+import { requireSuperAdmin } from "@/features/auth/lib/rbac-server";
+
+function safeRevalidateLandingPaths() {
+  for (const route of ["/", "/tracks", "/subjects", "/terms"]) {
+    try {
+      revalidatePath(route);
+    } catch {
+      // No Next.js static generation store in unit test runtime
+    }
+  }
+}
 
 const DEFAULT_CONFIG = {
   id: "default_config",
@@ -23,7 +34,7 @@ const DEFAULT_CONFIG = {
 };
 
 export async function GET() {
-  const auth = await requireAdmin();
+  const auth = await requireSuperAdmin();
   if (auth.response) return auth.response;
 
   try {
@@ -39,12 +50,16 @@ export async function GET() {
       });
     }
 
+    safeRevalidateLandingPaths();
+
     return NextResponse.json({
       success: true,
       data: config,
     });
   } catch (error) {
     console.warn("DB offline or error loading settings, returning default:", error);
+    safeRevalidateLandingPaths();
+
     return NextResponse.json({
       success: true,
       data: {
@@ -92,6 +107,8 @@ export async function PATCH(req: NextRequest) {
         });
       }
     });
+
+    safeRevalidateLandingPaths();
 
     return NextResponse.json({
       success: true,

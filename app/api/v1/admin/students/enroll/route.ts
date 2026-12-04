@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, runAsAdmin } from "@/lib/prisma";
-import { requireAdmin } from "@/features/auth/lib/rbac-server";
+import { requireSuperAdmin } from "@/features/auth/lib/rbac-server";
 import { AdminEnrollStudentSchema } from "@/features/admin/schemas/adminSchemas";
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await requireAdmin();
+    const auth = await requireSuperAdmin();
     if (auth.response) return auth.response;
     const sessionUser = auth.user;
 

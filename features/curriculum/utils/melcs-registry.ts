@@ -171,7 +171,7 @@ export function groupMelcsIntoLessons(
   source: MelcSubjectRecord["source"] = "deped-melcs-file"
 ): LessonMelcBundle[] {
   if (!entries || entries.length === 0) return [];
-  const safeTarget = Math.max(1, Math.min(20, targetLessons));
+  const safeTarget = Math.max(1, Math.min(30, targetLessons));
 
   // Check if this is multi-component MAPEH (has >= 2 of Music/Arts/PE/Health)
   const mapehOrder = ["Music", "Arts", "Physical Education", "Health"];

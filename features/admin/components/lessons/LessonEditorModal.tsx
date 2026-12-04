@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import {
-  Sparkles,
+  Wand2,
   Save,
   Eye,
   Edit3,
@@ -176,7 +176,7 @@ export function LessonEditorModal({
                 </>
               ) : (
                 <>
-                  <Sparkles className="size-3.5 text-amber-500" />
+                  <Wand2 className="size-3.5 text-amber-500" />
                   <span>Auto-Generate with AI</span>
                 </>
               )}

@@ -324,6 +324,27 @@ export const SUBJECTS: Subject[] = (() => {
 
 export const SUBJECT_BY_SLUG = new Map(SUBJECTS.map((s) => [s.slug, s]));
 
+/**
+ * Canonical curriculum offerings excluding the 96 legacy JHS `-t[1-3]-` trimester aliases.
+ * Total = 128 JHS (4 grades × 4 quarters × 8 core) + 100 SHS = 228 canonical offerings.
+ */
+export const CANONICAL_SUBJECTS: Subject[] = SUBJECTS.filter(
+  (s) => !/-t[1-3]-/.test(s.slug)
+);
+
+export const CANONICAL_SUBJECT_COUNT = CANONICAL_SUBJECTS.length;
+
+export const JHS_UNIQUE_SUBJECT_COUNT = JHS_SUBJECTS.length;
+
+export const SHS_UNIQUE_SUBJECT_COUNT = new Set(
+  SHS_SUBJECT_CATALOG.map((s) => s.name)
+).size;
+
+export const UNIQUE_SUBJECT_COUNT =
+  JHS_UNIQUE_SUBJECT_COUNT + SHS_UNIQUE_SUBJECT_COUNT;
+
+export const TRACK_COUNT = 9;
+
 export const DIALECTS = [
   "English",
   "Filipino (Tagalog)",

@@ -8,7 +8,7 @@ import {
   Trash2,
   Filter,
   AlertTriangle,
-  Sparkles,
+  Tag,
   Wrench,
   Info,
   RefreshCw,
@@ -85,7 +85,7 @@ export function AdminAnnouncementsPage() {
       case "PROMO":
         return (
           <Badge className="text-[10px] gap-1 bg-purple-500/10 text-purple-600 border border-purple-500/20 hover:bg-purple-500/20">
-            <Sparkles className="size-3" />
+            <Tag className="size-3" />
             <span>Promo</span>
           </Badge>
         );

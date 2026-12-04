@@ -309,6 +309,8 @@ export function useUpdatePricingSettingsMutation() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "settings"] });
+      queryClient.invalidateQueries({ queryKey: ["public", "config"] });
+      queryClient.invalidateQueries({ queryKey: ["landing", "stats"] });
       toast.success("Settings Saved Successfully", {
         description: "New subscription prices and guardrail limits are now live.",
       });
@@ -715,6 +717,155 @@ export function useRegenerateSubjectLessonsMelcsMutation() {
     },
     onError: (err: Error) => {
       toast.error("Bulk Generation Failed", { description: err.message });
+    },
+  });
+}
+
+// =============================================================================
+// 6. Quiz Policy & Lesson Configuration Hooks (Admin + Super Admin)
+// =============================================================================
+
+export interface AdminQuizGlobalSettings {
+  availableQuestionCounts: string;
+  examModeQuestionCount: number;
+  examModeTimeLimitMinutes: number;
+}
+
+export interface SubjectLessonOverrideItem {
+  subjectSlug: string;
+  targetLessons: number;
+  updatedAt: string;
+}
+
+export interface AdminLessonConfigData {
+  targetLessonsPerSubject: number;
+  overrides: SubjectLessonOverrideItem[];
+  subject?: {
+    canonicalSlug: string;
+    resolvedTargetLessons: number;
+    isOverride: boolean;
+  };
+}
+
+export function useAdminQuizGlobalSettingsQuery() {
+  return useQuery<AdminQuizGlobalSettings>({
+    queryKey: ["admin", "quiz-config", "settings"],
+    queryFn: async () => {
+      const res = await fetch("/api/v1/admin/quiz-config/settings");
+      if (!res.ok) throw new Error("Failed to fetch quiz policy settings");
+      const json = await res.json();
+      return json.data;
+    },
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useUpdateAdminQuizGlobalSettingsMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (payload: Partial<AdminQuizGlobalSettings>) => {
+      const res = await fetch("/api/v1/admin/quiz-config/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to update quiz policy settings");
+      return json.data as AdminQuizGlobalSettings;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "quiz-config", "settings"] });
+      queryClient.invalidateQueries({ queryKey: ["public", "config"] });
+      toast.success("Quiz Policy Updated", {
+        description: "Exam mode and question count options have been saved.",
+      });
+    },
+    onError: (err: Error) => {
+      toast.error("Quiz Policy Update Failed", { description: err.message });
+    },
+  });
+}
+
+export function useAdminLessonConfigQuery(subjectSlug?: string) {
+  return useQuery<AdminLessonConfigData>({
+    queryKey: ["admin", "lesson-config", subjectSlug || "all"],
+    queryFn: async () => {
+      const query = subjectSlug
+        ? `?subjectSlug=${encodeURIComponent(subjectSlug)}`
+        : "";
+      const res = await fetch(`/api/v1/admin/lesson-config${query}`);
+      if (!res.ok) throw new Error("Failed to fetch lesson configuration");
+      const json = await res.json();
+      return json.data;
+    },
+    staleTime: 15 * 1000,
+  });
+}
+
+export function useUpdateAdminLessonConfigMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (payload: {
+      targetLessonsPerSubject?: number;
+      subjectSlug?: string;
+      subjectTargetLessons?: number | null;
+    }) => {
+      const res = await fetch("/api/v1/admin/lesson-config", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to update lesson configuration");
+      return json.data as AdminLessonConfigData & { invalidatedCount?: number };
+    },
+    onSuccess: (data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "lesson-config"] });
+      queryClient.invalidateQueries({ queryKey: ["public", "config"] });
+      queryClient.invalidateQueries({ queryKey: ["landing", "stats"] });
+      queryClient.invalidateQueries({ queryKey: ["curriculum", "lessons"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-curriculum-lessons"] });
+      const subjText = variables.subjectSlug
+        ? "Per-subject lesson count saved."
+        : "Global default lessons per subject updated.";
+      toast.success("Lesson Configuration Saved", {
+        description:
+          data.invalidatedCount && data.invalidatedCount > 0
+            ? `${subjText} ${data.invalidatedCount} AI outline(s) marked for regeneration.`
+            : subjText,
+      });
+    },
+    onError: (err: Error) => {
+      toast.error("Lesson Configuration Failed", { description: err.message });
+    },
+  });
+}
+
+export function useDeleteSubjectLessonOverrideMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (subjectSlug: string) => {
+      const res = await fetch(
+        `/api/v1/admin/lesson-config?subjectSlug=${encodeURIComponent(subjectSlug)}`,
+        { method: "DELETE" }
+      );
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to reset override");
+      return json.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "lesson-config"] });
+      queryClient.invalidateQueries({ queryKey: ["curriculum", "lessons"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-curriculum-lessons"] });
+      toast.success("Override Removed", {
+        description: "Subject reverted to the platform default lesson count.",
+      });
+    },
+    onError: (err: Error) => {
+      toast.error("Reset Failed", { description: err.message });
     },
   });
 }

@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma, runAsAdmin } from "@/lib/prisma";
 import { StudentSubscriptionUpdateSchema } from "@/features/admin/schemas/adminSchemas";
 import { resolveEffectiveRole } from "@/features/auth/lib/rbac";
-import { requireAdmin } from "@/features/auth/lib/rbac-server";
+import { requireSuperAdmin } from "@/features/auth/lib/rbac-server";
 
 export async function GET(req: NextRequest) {
-  const auth = await requireAdmin();
+  const auth = await requireSuperAdmin();
   if (auth.response) return auth.response;
 
   const { searchParams } = new URL(req.url);
@@ -118,7 +118,7 @@ export async function GET(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const auth = await requireAdmin();
+    const auth = await requireSuperAdmin();
     if (auth.response) return auth.response;
 
     const body = await req.json();

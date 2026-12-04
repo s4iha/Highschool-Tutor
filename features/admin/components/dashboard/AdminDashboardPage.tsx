@@ -7,7 +7,7 @@ import {
   CreditCard,
   Clock,
   RefreshCw,
-  Sparkles,
+  Award,
   DollarSign,
   FileQuestion,
   Megaphone,
@@ -415,13 +415,13 @@ export function AdminDashboardPage() {
       <div className="rounded-3xl border border-primary/20 bg-gradient-to-r from-primary/10 via-primary/5 to-background p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Sparkles className="size-4 text-primary" />
+            <Award className="size-4 text-primary" />
             <h3 className="text-base font-bold text-foreground font-heading">
               DepEd MATATAG Curriculum Compliance
             </h3>
           </div>
           <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl">
-            Grades 7 through 12 practice tests adhere to DepEd Order No. 015, s. 2026 transmutation guidelines. All student quiz attempts are scored with official 75% passing transmutation thresholds.
+            Grades 7 through 12 practice and exam banks align with official DepEd MELCs and use the DepEd Order No. 015, s. 2026 Written-Work &amp; Exam Readiness Estimator (75% readiness benchmark).
           </p>
         </div>
         <Link href="/admin/quiz-config">

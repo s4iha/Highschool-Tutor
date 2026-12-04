@@ -34,7 +34,7 @@ export const NAV_ITEMS = [
     href: "/admin/students",
     icon: Users,
     exact: false,
-    superAdminOnly: false,
+    superAdminOnly: true,
   },
   {
     title: "Lesson Directory",
