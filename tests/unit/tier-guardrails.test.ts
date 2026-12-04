@@ -116,9 +116,22 @@ describe("Tier Guardrails & Entitlement Logic", () => {
       expect(entitlements.canAccessAllSubjects).toBe(true);
       expect(entitlements.maxTrialSubjects).toBe(Infinity);
       expect(entitlements.maxLessonsPerSubject).toBe(Infinity);
-      expect(entitlements.canAccessExamMode).toBe(false);
-      expect(entitlements.canAccessTranslation).toBe(false);
+      expect(entitlements.canAccessExamMode).toBe(true);
+      expect(entitlements.canAccessTranslation).toBe(true);
       expect(entitlements.unlimitedAiTutor).toBe(false);
+    });
+
+    it("should revoke exam mode, translation, and lesson access once trial expires without subscription", () => {
+      const twoMonthsAgo = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
+      const expired = getTierEntitlements(false, {
+        userCreatedAt: twoMonthsAgo,
+        trialDurationDays: 30,
+      });
+
+      expect(expired.isTrialActive).toBe(false);
+      expect(expired.isHardLocked).toBe(true);
+      expect(expired.canAccessExamMode).toBe(false);
+      expect(expired.canAccessTranslation).toBe(false);
     });
 
     it("should grant exam mode, translation, and unlimited AI to paid subscribers and admins", () => {

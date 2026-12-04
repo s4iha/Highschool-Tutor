@@ -4,6 +4,10 @@ export interface SubjectScopeLesson {
   summary: string;
   keyConcepts: string[];
   practiceDrillsCount: number;
+  melcCodes?: string[];
+  contentStandards?: string[];
+  performanceStandards?: string[];
+  weekRange?: string;
 }
 
 export interface JhsGradeQuarterScope {

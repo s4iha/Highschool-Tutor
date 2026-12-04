@@ -4,7 +4,7 @@ import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import {
   PartyPopper,
-  Sparkles,
+  Rocket,
   CheckCircle2,
   BookOpen,
   Brain,
@@ -174,7 +174,7 @@ function PaymentCelebrationDialogInner() {
             onClick={handleClose}
             className="w-full h-11 rounded-2xl font-semibold gap-2 shadow-md"
           >
-            <Sparkles className="size-4" />
+            <Rocket className="size-4" />
             <span>Start Learning Now</span>
           </Button>
         )}

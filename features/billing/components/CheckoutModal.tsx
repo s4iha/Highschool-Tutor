@@ -139,7 +139,7 @@ export function CheckoutModal({
             {reason ||
               (isExistingSubscriber
                 ? "Extend your subscription with the Annual Unlimited Pass and save ₱1,089 while keeping your active days."
-                : `Master ${featureName || "all 130+ DepEd MATATAG subjects"} with unlimited quizzes and on-demand Socratic AI tutoring.`)}
+                : `Master ${featureName || "all 107 high school subjects"} with unlimited quizzes and on-demand Socratic AI tutoring.`)}
           </DialogDescription>
         </DialogHeader>
 
@@ -227,15 +227,15 @@ export function CheckoutModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
             <div className="flex items-center gap-2 text-foreground">
               <Check className="size-3.5 text-primary shrink-0" />
-              <span>All 130+ DepEd JHS & SHS STEM Subjects</span>
+              <span>All 107 DepEd JHS &amp; SHS Subjects (3,878 MELCs)</span>
             </div>
             <div className="flex items-center gap-2 text-foreground">
               <Check className="size-3.5 text-primary shrink-0" />
-              <span>Full Lessons (Lessons 1 to 12 Unlimited)</span>
+              <span>Full Access to All Configured Lesson Modules</span>
             </div>
             <div className="flex items-center gap-2 text-foreground">
               <Check className="size-3.5 text-primary shrink-0" />
-              <span>Study Mode & Transmuted Exam Mode Quizzes</span>
+              <span>Study Mode &amp; Exam Mode Readiness Quizzes</span>
             </div>
             <div className="flex items-center gap-2 text-foreground">
               <Check className="size-3.5 text-primary shrink-0" />

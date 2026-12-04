@@ -41,51 +41,19 @@ export async function createQuizSessionAction(input: CreateQuizSessionInput): Pr
 
     const sessionUser = await getCurrentUser();
 
-    // 1. Enforce Server-Side Lesson Access Guardrails
-    let isSubscribed = false;
-    if (sessionUser?.id) {
-      const activeSub = await prisma.subscription.findFirst({
-        where: {
-          userId: sessionUser.id,
-          status: "ACTIVE",
-          expiresAt: { gte: new Date() },
-        },
-      });
-      isSubscribed = !!activeSub;
-    }
-
-    const trialStatus = getTrialStatus(sessionUser?.createdAt, undefined, sessionUser?.subscription);
-    const isTrialExpired = trialStatus.isExpired;
-    const isTrialActive = trialStatus.isTrialActive;
-
-    if (!canAccessLesson(lessonNum, isSubscribed, 3, isTrialActive, isTrialExpired)) {
-      return {
-        success: false,
-        error: isTrialExpired
-          ? "TRIAL_EXPIRED"
-          : `Lesson ${lessonNum} is locked. Please upgrade to unlock all curriculum lessons.`,
-      };
-    }
-
-    // 2. Validate Mode and Clamp Allowed Question Counts dynamically from AdminConfig
-    const requestedMode = input.mode === "exam" ? "exam" : "study";
-    if (requestedMode === "exam" && !isSubscribed && !isAdminRole(sessionUser?.role)) {
-      return {
-        success: false,
-        error: "EXAM_MODE_LOCKED",
-      };
-    }
-    const mode = requestedMode;
+    // 1. Fetch AdminConfig quiz/trial settings & enforce server-side access guardrails
     let allowedCounts = [5, 10, 15, 20, 24];
     let examModeQuestionCount = 30;
     let examModeTimeLimitMinutes = 60;
+    let trialDurationDays = 30;
 
     try {
-      const config = await prisma.adminConfig.findFirst({
+      const config = await prisma.adminConfig?.findFirst({
         select: {
           availableQuestionCounts: true,
           examModeQuestionCount: true,
           examModeTimeLimitMinutes: true,
+          trialDurationDays: true,
         },
       });
       if (config?.availableQuestionCounts) {
@@ -103,9 +71,56 @@ export async function createQuizSessionAction(input: CreateQuizSessionInput): Pr
       if (typeof config?.examModeTimeLimitMinutes === "number" && config.examModeTimeLimitMinutes >= 0) {
         examModeTimeLimitMinutes = Math.min(240, Math.max(0, config.examModeTimeLimitMinutes));
       }
+      if (typeof config?.trialDurationDays === "number" && config.trialDurationDays >= 1) {
+        trialDurationDays = config.trialDurationDays;
+      }
     } catch (cfgErr) {
       console.warn("Failed to fetch AdminConfig quiz settings, using defaults:", cfgErr);
     }
+
+    let isSubscribed = false;
+    if (sessionUser?.id) {
+      const activeSub = await prisma.subscription.findFirst({
+        where: {
+          userId: sessionUser.id,
+          status: "ACTIVE",
+          expiresAt: { gte: new Date() },
+        },
+      });
+      isSubscribed = !!activeSub;
+    }
+
+    const trialStatus = getTrialStatus(
+      sessionUser?.createdAt,
+      trialDurationDays,
+      sessionUser?.subscription
+    );
+    const isTrialExpired = trialStatus.isExpired;
+    const isTrialActive = trialStatus.isTrialActive;
+
+    if (!canAccessLesson(lessonNum, isSubscribed, 3, isTrialActive, isTrialExpired)) {
+      return {
+        success: false,
+        error: isTrialExpired
+          ? "TRIAL_EXPIRED"
+          : `Lesson ${lessonNum} is locked. Please upgrade to unlock all curriculum lessons.`,
+      };
+    }
+
+    // 2. Validate Mode and Clamp Allowed Question Counts dynamically from AdminConfig
+    const requestedMode = input.mode === "exam" ? "exam" : "study";
+    if (
+      requestedMode === "exam" &&
+      !isSubscribed &&
+      !isTrialActive &&
+      !isAdminRole(sessionUser?.role)
+    ) {
+      return {
+        success: false,
+        error: "EXAM_MODE_LOCKED",
+      };
+    }
+    const mode = requestedMode;
 
     let count: number;
     let timeLimitMinutes: number | null = null;

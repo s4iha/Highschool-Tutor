@@ -8,8 +8,41 @@ import {
   getDistinctShsSubjects,
 } from "./curriculum-data";
 import { getSubjectLessons, getJhsGradeQuarterScope } from "./subject-lessons-data";
+import {
+  getMelcsForSubject,
+  getSubjectLessonMelcBundles,
+} from "./melcs-registry";
+import type { SubjectScopeLesson } from "../types/subjectScope.types";
 
 export { getJhsGradeQuarterScope };
+
+function buildMelcScopeLessons(
+  subjectSlug: string,
+  targetLessons: number
+): SubjectScopeLesson[] {
+  const bundles = getSubjectLessonMelcBundles(subjectSlug, targetLessons);
+  if (bundles.length === 0) return [];
+  return bundles.map((b) => ({
+    lessonNumber: b.lessonNumber,
+    title: b.suggestedTitle,
+    summary:
+      b.melcCompetencies.slice(0, 2).join(" • ") ||
+      `Official DepEd MELCs competencies for Lesson ${b.lessonNumber}.`,
+    keyConcepts: b.melcCodes.length > 0 ? b.melcCodes.slice(0, 4) : [b.component || "DepEd MELCs"],
+    practiceDrillsCount: 3,
+    melcCodes: b.melcCodes,
+    contentStandards: b.contentStandards,
+    performanceStandards: b.performanceStandards,
+    weekRange: b.weekRange,
+  }));
+}
+
+function buildMelcCompetencyList(subjectSlug: string): string[] {
+  const entries = getMelcsForSubject(subjectSlug);
+  return entries.map((e) =>
+    e.cgCode ? `[${e.cgCode}] ${e.competency}` : e.competency
+  );
+}
 
 /**
  * Static metadata catalog mapping canonical slugs or base codes to official
@@ -1219,7 +1252,10 @@ export const BASE_SCOPE_REGISTRY: Record<string, BaseScopeRecord> = {
 /**
  * Resolves full DepEd MATATAG curriculum scope metadata for any canonical subject slug.
  */
-export function getSubjectScopeDefinition(slug: string): SubjectScopeDefinition | undefined {
+export function getSubjectScopeDefinition(
+  slug: string,
+  targetLessons: number = 8
+): SubjectScopeDefinition | undefined {
   let subject = getSubjectBySlug(slug);
 
   // Backwards compatibility for jhs-base slugs (e.g. "jhs-math" -> "g7-q1-math")
@@ -1241,6 +1277,9 @@ export function getSubjectScopeDefinition(slug: string): SubjectScopeDefinition 
       (jhsParse.grade as "Grade 7" | "Grade 8" | "Grade 9" | "Grade 10") || "Grade 7",
       (jhsParse.term as "Quarter 1" | "Quarter 2" | "Quarter 3" | "Quarter 4") || "Quarter 1"
     );
+    const melcLessons = buildMelcScopeLessons(subject.slug, targetLessons);
+    const melcCompetencies = buildMelcCompetencyList(subject.slug);
+    const lessons = melcLessons.length > 0 ? melcLessons : jhsScope.lessons;
 
     return {
       slug: subject.slug,
@@ -1254,12 +1293,17 @@ export function getSubjectScopeDefinition(slug: string): SubjectScopeDefinition 
       timeAllotment: baseRecord?.timeAllotment || "4 hours per week (160 hours per academic year)",
       prerequisites: baseRecord?.prerequisites || [`Elementary ${subject.name}`],
       corequisites: baseRecord?.corequisites,
-      description: jhsScope.description || baseRecord?.description || `${subject.name} curriculum under DepEd DO 015, s. 2026 MATATAG standards.`,
-      competencies: jhsScope.competencies.length > 0 ? jhsScope.competencies : (baseRecord?.competencies || []),
+      description: jhsScope.description || baseRecord?.description || `${subject.name} curriculum grounded in official DepEd MELCs.`,
+      competencies:
+        melcCompetencies.length > 0
+          ? melcCompetencies
+          : jhsScope.competencies.length > 0
+          ? jhsScope.competencies
+          : baseRecord?.competencies || [],
       tesdaNcLevel: baseRecord?.tesdaNcLevel,
       careerPathways: baseRecord?.careerPathways || ["Higher Education", "Vocational Careers", "Civic Leadership"],
-      featuredModulesCount: 8,
-      lessons: jhsScope.lessons,
+      featuredModulesCount: lessons.length || targetLessons,
+      lessons,
       isJhsCore: true,
       abbr: baseCode,
     };
@@ -1270,23 +1314,26 @@ export function getSubjectScopeDefinition(slug: string): SubjectScopeDefinition 
   const baseCode = parts[parts.length - 1];
 
   const scopeRecord = BASE_SCOPE_REGISTRY[baseCode] || {
-    description: `${subject.name} is aligned with DepEd Order No. 015, s. 2026 MATATAG standards, providing 8 structured lesson modules and 24 practice tests with Socratic AI explanations.`,
+    description: `${subject.name} is aligned with official DepEd Most Essential Learning Competencies (MELCs), structured into modular lessons and adaptive practice quizzes with Socratic AI guidance.`,
     timeAllotment: "80 hours per semester",
     prerequisites: ["None"],
     competencies: [
       `Demonstrate foundational knowledge and competencies in ${subject.name}`,
       `Apply problem-solving and critical thinking methodologies in real-world contexts`,
-      `Pass standardized quarterly assessments aligned with the DepEd 75% transmutation scale`,
+      `Build Written-Work & Exam readiness aligned with DepEd DO 015 s. 2026 benchmarks`,
     ],
     careerPathways: ["Higher Education", "Vocational Careers", "Civic Leadership"],
   };
 
-  const lessons = getSubjectLessons(
+  const melcLessons = buildMelcScopeLessons(subject.slug, targetLessons);
+  const melcCompetencies = buildMelcCompetencyList(subject.slug);
+  const fallbackLessons = getSubjectLessons(
     baseCode,
     subject.name,
     scopeRecord.competencies,
     scopeRecord.description
   );
+  const lessons = melcLessons.length > 0 ? melcLessons : fallbackLessons;
 
   return {
     slug: subject.slug,
@@ -1301,10 +1348,10 @@ export function getSubjectScopeDefinition(slug: string): SubjectScopeDefinition 
     prerequisites: scopeRecord.prerequisites,
     corequisites: scopeRecord.corequisites,
     description: scopeRecord.description,
-    competencies: scopeRecord.competencies,
+    competencies: melcCompetencies.length > 0 ? melcCompetencies : scopeRecord.competencies,
     tesdaNcLevel: scopeRecord.tesdaNcLevel,
     careerPathways: scopeRecord.careerPathways,
-    featuredModulesCount: 8,
+    featuredModulesCount: lessons.length || targetLessons,
     lessons,
     isJhsCore: false,
     abbr: baseCode,

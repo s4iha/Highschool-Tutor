@@ -27,6 +27,7 @@ import { CURRENT_MELC_VERSION } from "../types/melcs.types";
 import { runSingleFlight } from "../utils/single-flight";
 import { acquireTutorSlot } from "../utils/tutor-rate-limiter";
 import { getSubjectScopeDefinition } from "../utils/subject-scope-data";
+import { resolveEffectiveTargetLessons } from "@/features/settings/lib/public-config.server";
 import {
   calculateDepEdTransmutation,
   getDepEdTransmutationRemarks,
@@ -60,19 +61,11 @@ export async function getLessonsAction(subjectSlug: string): Promise<{
       return { success: false, lessons: [], error: `Subject not found for slug: ${subjectSlug}` };
     }
 
-    let targetLessons = 8;
-    try {
-      const cfg = await prisma.adminConfig.findFirst({
-        select: { targetLessonsPerSubject: true },
-      });
-      if (cfg?.targetLessonsPerSubject && cfg.targetLessonsPerSubject > 0) {
-        targetLessons = cfg.targetLessonsPerSubject;
-      }
-    } catch {
-      // Resilient fallback when DB config column is absent
-    }
+    const resolved = await resolveEffectiveTargetLessons(subjectSlug);
+    const targetLessons = resolved.targetLessons;
 
     const melcBundles = getSubjectLessonMelcBundles(subjectSlug, targetLessons);
+    const expectedLessonCount = melcBundles.length > 0 ? melcBundles.length : targetLessons;
     const bundleByNum = new Map(melcBundles.map((b) => [b.lessonNumber, b]));
 
     const attachBundleMetadata = (lessons: Lesson[]): Lesson[] =>
@@ -89,7 +82,7 @@ export async function getLessonsAction(subjectSlug: string): Promise<{
         };
       });
 
-    // 1. Check PostgreSQL cache (preserve admin-curated or melcs-v1 aligned outlines)
+    // 1. Check PostgreSQL cache (preserve admin-curated or aligned melcs-v1 outlines)
     const cached = await prisma.cachedLesson.findUnique({
       where: { subjectSlug },
     });
@@ -99,8 +92,9 @@ export async function getLessonsAction(subjectSlug: string): Promise<{
       Array.isArray(cached.lessons) &&
       cached.lessons.length > 0 &&
       (cached.isAdminCurated === true ||
-        cached.melcVersion === CURRENT_MELC_VERSION ||
-        cached.melcVersion === undefined);
+        ((cached.melcVersion === CURRENT_MELC_VERSION ||
+          cached.melcVersion === undefined) &&
+          cached.lessons.length === expectedLessonCount));
 
     if (isAlignedOrCurated && cached) {
       return {
@@ -122,8 +116,9 @@ export async function getLessonsAction(subjectSlug: string): Promise<{
           Array.isArray(rechecked.lessons) &&
           rechecked.lessons.length > 0 &&
           (rechecked.isAdminCurated === true ||
-            rechecked.melcVersion === CURRENT_MELC_VERSION ||
-            rechecked.melcVersion === undefined);
+            ((rechecked.melcVersion === CURRENT_MELC_VERSION ||
+              rechecked.melcVersion === undefined) &&
+              rechecked.lessons.length === expectedLessonCount));
 
         if (isRecheckedAligned && rechecked) {
           return attachBundleMetadata(rechecked.lessons as unknown as Lesson[]);
@@ -177,6 +172,7 @@ export async function getLessonsAction(subjectSlug: string): Promise<{
           update: {
             subjectLabel: subject.name,
             lessons: outline as unknown as object,
+            targetLessons: outline.length,
             melcVersion: CURRENT_MELC_VERSION,
             isAdminCurated: false,
           },
@@ -184,6 +180,7 @@ export async function getLessonsAction(subjectSlug: string): Promise<{
             subjectSlug,
             subjectLabel: subject.name,
             lessons: outline as unknown as object,
+            targetLessons: outline.length,
             melcVersion: CURRENT_MELC_VERSION,
             isAdminCurated: false,
           },
@@ -260,9 +257,10 @@ export async function ensureSubjectEnrolledAction(subjectSlug: string): Promise<
       console.warn("prisma.adminConfig.findFirst failed in ensureSubjectEnrolledAction, using defaults:", cfgErr);
     }
     const maxTrialSubjects = adminConfig?.maxTrialSubjects ?? FREE_TIER_MAX_TRIAL_SUBJECTS;
+    const trialDays = adminConfig?.trialDurationDays ?? 30;
     const trialStatus = getTrialStatus(
       user?.createdAt,
-      adminConfig?.trialDurationDays ?? 30,
+      trialDays,
       sessionUser.subscription
     );
     const isAdmin = isAdminRole(sessionUser.role);
@@ -271,7 +269,7 @@ export async function ensureSubjectEnrolledAction(subjectSlug: string): Promise<
       return {
         success: false,
         enrolled: false,
-        error: `Free tier limit reached: Your 30-day free trial has ended or you have reached the maximum allowed trial subjects (${maxTrialSubjects}). Upgrade to HighSchool Tutor Pass to unlock all subjects.`,
+        error: `Free tier limit reached: Your ${trialDays}-day free trial has ended or you have reached the maximum allowed trial subjects (${maxTrialSubjects}). Upgrade to HighSchool Tutor Pass to unlock all subjects.`,
       };
     }
 
@@ -708,11 +706,24 @@ export async function batchTranslateAction(rawInput: unknown): Promise<{
           })
         : null;
 
-      if (!activeSub) {
+      const adminConfig = prisma.adminConfig?.findFirst
+        ? await prisma.adminConfig
+            .findFirst({ select: { trialDurationDays: true } })
+            .catch(() => null)
+        : null;
+      const liveTrialDays = adminConfig?.trialDurationDays ?? 30;
+      const trialStatus = getTrialStatus(
+        sessionUser?.createdAt,
+        liveTrialDays,
+        sessionUser?.subscription
+      );
+      const hasAdminAccess = isAdminRole(sessionUser?.role);
+
+      if (!activeSub && !trialStatus.isTrialActive && !hasAdminAccess) {
         return {
           success: false,
           error:
-            "DIALECT_PREMIUM_REQUIRED: Regional mother-tongue dialects (Cebuano, Ilocano, Hiligaynon, etc.) require an active HighSchool Tutor pass. Free tier includes English and Taglish.",
+            "DIALECT_PREMIUM_REQUIRED: Regional mother-tongue dialects (Cebuano, Ilocano, Hiligaynon, etc.) require an active HighSchool Tutor pass or active free trial.",
         };
       }
     }

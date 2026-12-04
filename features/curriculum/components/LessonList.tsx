@@ -9,7 +9,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Play,
-  Sparkles,
+  Wand2,
   RefreshCw,
   Trophy,
   Lock,
@@ -364,7 +364,7 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
               No lessons loaded yet for this subject.
             </p>
             <Button onClick={handleRefresh} size="sm" className="mt-4 gap-2 rounded-xl">
-              <Sparkles className="size-4" />
+              <Wand2 className="size-4" />
               <span>Generate Curriculum Outline</span>
             </Button>
           </Card>
@@ -452,32 +452,6 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
 
                   <CardContent className="flex flex-col gap-3 pt-0 sm:flex-row sm:items-center sm:justify-between">
                     <div className="space-y-1.5 min-w-0">
-                      {((lesson.melcCodes && lesson.melcCodes.length > 0) ||
-                        (lesson.melcCompetencies && lesson.melcCompetencies.length > 0)) && (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                            DepEd MELCs
-                          </span>
-                          {lesson.melcCodes?.slice(0, 3).map((code) => (
-                            <span
-                              key={code}
-                              className="rounded-md border border-primary/25 bg-primary/5 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary"
-                            >
-                              {code}
-                            </span>
-                          ))}
-                          {lesson.melcCodes && lesson.melcCodes.length > 3 && (
-                            <span className="text-[10px] font-medium text-muted-foreground">
-                              +{lesson.melcCodes.length - 3} more
-                            </span>
-                          )}
-                          {lesson.weekRange && (
-                            <span className="text-[10px] font-medium text-muted-foreground">
-                              • {lesson.weekRange}
-                            </span>
-                          )}
-                        </div>
-                      )}
                       <div className="flex flex-wrap gap-1.5">
                         {lesson.keyConcepts.map((concept, idx) => (
                           <span
@@ -621,7 +595,7 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20">
-                        <Sparkles className="size-4" />
+                        <BookOpen className="size-4" />
                       </div>
                       <Badge variant="secondary" className="text-[10px] bg-primary/10 text-primary">
                         Untimed &amp; Guided
@@ -638,7 +612,7 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
                       href={`/curriculum/${subject.slug}/quiz/${selectedLessonForMode.number}?mode=study&count=${selectedCount}`}
                       onClick={() => setSelectedLessonForMode(null)}
                     >
-                      <Sparkles className="size-3.5" />
+                      <Play className="size-3.5" />
                       <span>Start Study Mode</span>
                     </Link>
                   </Button>
@@ -654,6 +628,10 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
                       {effectiveIsSubscribed ? (
                         <Badge variant="secondary" className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
                           Exam Mode (Graded)
+                        </Badge>
+                      ) : isTrialActive ? (
+                        <Badge variant="secondary" className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                          Unlocked in Trial
                         </Badge>
                       ) : (
                         <Badge variant="outline" className="text-[10px] border-amber-500/40 text-amber-600 dark:text-amber-400 bg-amber-500/10 gap-1 font-semibold">
@@ -681,7 +659,7 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
                     </div>
                   </div>
 
-                  {effectiveIsSubscribed ? (
+                  {effectiveIsSubscribed || isTrialActive ? (
                     <Button asChild size="sm" className="w-full rounded-xl text-xs font-bold gap-1.5 shadow-xs cursor-pointer">
                       <Link
                         href={`/curriculum/${subject.slug}/quiz/${selectedLessonForMode.number}?mode=exam`}
@@ -737,7 +715,15 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
 
       {/* Pre-configured AI Study Prompts Help Modal & Floating Action Button */}
       <AiPromptsHelpModal />
-      <AiPromptsFab topic={subject.name} />
+      <AiPromptsFab
+        payload={{
+          topic: subject.name,
+          subjectSlug: subject.slug,
+          subjectName: subject.name,
+          grade: subject.grade,
+          term: subject.term,
+        }}
+      />
     </div>
   );
 }

@@ -13,22 +13,38 @@ import {
   ChevronLeft,
   Briefcase,
   BookOpenCheck,
-  Sparkles,
+  Target,
 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { Badge } from "@/shared/components/ui/badge";
 import type { SubjectScopeDefinition } from "../types/subjectScope.types";
 import { getJhsGradeQuarterScope } from "../utils/subject-scope-data";
+import {
+  getMelcsForSubject,
+  getSubjectLessonMelcBundles,
+} from "../utils/melcs-registry";
+import { usePublicConfigQuery } from "@/features/settings";
 import { cn } from "@/lib/utils";
 
 export interface SubjectScopeViewProps {
   subject: SubjectScopeDefinition;
+  initialTargetLessons?: number;
+  initialTrialDurationDays?: number;
 }
 
 const JHS_GRADES_LIST = ["Grade 7", "Grade 8", "Grade 9", "Grade 10"] as const;
 const JHS_QUARTERS_LIST = ["Quarter 1", "Quarter 2", "Quarter 3", "Quarter 4"] as const;
 
-export function SubjectScopeView({ subject }: SubjectScopeViewProps) {
+export function SubjectScopeView({
+  subject,
+  initialTargetLessons,
+  initialTrialDurationDays,
+}: SubjectScopeViewProps) {
+  const { data: publicConfig } = usePublicConfigQuery();
+  const effectiveTargetLessons =
+    initialTargetLessons ?? publicConfig?.targetLessonsPerSubject ?? 8;
+  const trialDays =
+    initialTrialDurationDays ?? publicConfig?.trialDurationDays ?? 30;
   // Determine initial grade and quarter for JHS subjects
   const initialGrade = useMemo(() => {
     if (subject.grade && (JHS_GRADES_LIST as readonly string[]).includes(subject.grade)) {
@@ -47,23 +63,56 @@ export function SubjectScopeView({ subject }: SubjectScopeViewProps) {
   const [selectedGrade, setSelectedGrade] = useState<(typeof JHS_GRADES_LIST)[number]>(initialGrade);
   const [selectedQuarter, setSelectedQuarter] = useState<(typeof JHS_QUARTERS_LIST)[number]>(initialQuarter);
 
-  // For JHS Core subjects, dynamically resolve active scope based on grade/quarter toggle
+  // For JHS Core subjects, dynamically resolve active MELCs scope based on grade/quarter toggle
   const activeScope = useMemo(() => {
     if (subject.isJhsCore && subject.abbr) {
       const jhsScope = getJhsGradeQuarterScope(subject.abbr, selectedGrade, selectedQuarter);
       const gradeNum = selectedGrade.replace(/\D+/g, "") || "7";
       const quarterNum = selectedQuarter.replace(/\D+/g, "") || "1";
+      const melcEntries = getMelcsForSubject(jhsScope.slug);
+      const melcBundles = getSubjectLessonMelcBundles(
+        jhsScope.slug,
+        effectiveTargetLessons
+      );
+      const melcLessons = melcBundles.map((b) => ({
+        lessonNumber: b.lessonNumber,
+        title: b.suggestedTitle,
+        summary:
+          b.melcCompetencies.slice(0, 2).join(" • ") ||
+          `Official DepEd MELCs for ${selectedGrade} ${selectedQuarter}.`,
+        keyConcepts:
+          b.melcCodes.length > 0
+            ? b.melcCodes.slice(0, 4)
+            : [b.component || subject.name],
+        practiceDrillsCount: 3,
+        melcCodes: b.melcCodes,
+        contentStandards: b.contentStandards,
+        performanceStandards: b.performanceStandards,
+        weekRange: b.weekRange,
+      }));
+      const melcCompStrings = melcEntries.map((e) =>
+        e.cgCode ? `[${e.cgCode}] ${e.competency}` : e.competency
+      );
+
       return {
         slug: jhsScope.slug,
         code: `G${gradeNum}-Q${quarterNum}-${subject.abbr}`,
         grade: selectedGrade,
         term: selectedQuarter,
         description: jhsScope.description,
-        competencies: jhsScope.competencies,
-        lessons: jhsScope.lessons,
+        competencies:
+          melcCompStrings.length > 0 ? melcCompStrings : jhsScope.competencies,
+        lessons: melcLessons.length > 0 ? melcLessons : jhsScope.lessons,
+        contentStandards: Array.from(
+          new Set(melcEntries.map((e) => e.contentStandard).filter(Boolean) as string[])
+        ),
+        performanceStandards: Array.from(
+          new Set(melcEntries.map((e) => e.performanceStandard).filter(Boolean) as string[])
+        ),
       };
     }
 
+    const melcEntries = getMelcsForSubject(subject.slug);
     return {
       slug: subject.slug,
       code: subject.code,
@@ -72,8 +121,14 @@ export function SubjectScopeView({ subject }: SubjectScopeViewProps) {
       description: subject.description,
       competencies: subject.competencies,
       lessons: subject.lessons,
+      contentStandards: Array.from(
+        new Set(melcEntries.map((e) => e.contentStandard).filter(Boolean) as string[])
+      ),
+      performanceStandards: Array.from(
+        new Set(melcEntries.map((e) => e.performanceStandard).filter(Boolean) as string[])
+      ),
     };
-  }, [subject, selectedGrade, selectedQuarter]);
+  }, [subject, selectedGrade, selectedQuarter, effectiveTargetLessons]);
 
   const hasPrereq = subject.prerequisites.length > 0 && !subject.prerequisites.includes("None");
 
@@ -204,7 +259,7 @@ export function SubjectScopeView({ subject }: SubjectScopeViewProps) {
               <span>Standard Modules</span>
             </div>
             <div className="text-sm font-bold text-foreground">
-              8 Lessons • 24 Drills
+              {activeScope.lessons.length} Lessons
             </div>
           </div>
 
@@ -230,7 +285,7 @@ export function SubjectScopeView({ subject }: SubjectScopeViewProps) {
           </Button>
 
           <span className="text-xs text-muted-foreground font-medium">
-            30-day all-access trial • No credit card required
+            {trialDays}-day all-access trial • No credit card required
           </span>
         </div>
       </div>
@@ -247,13 +302,13 @@ export function SubjectScopeView({ subject }: SubjectScopeViewProps) {
                 Curriculum Syllabus &amp; Topic Breakdown
               </h2>
               <p className="text-xs text-muted-foreground">
-                8 sequential DepEd MATATAG lesson modules with 24 verified practice drills for {activeScope.grade} {activeScope.term}.
+                {activeScope.lessons.length} structured lesson modules covering {activeScope.competencies.length} official competencies for {activeScope.grade} {activeScope.term}.
               </p>
             </div>
           </div>
 
           <Badge variant="outline" className="hidden sm:inline-flex text-[11px] font-semibold text-muted-foreground border-border/60">
-            8 Lessons • 24 Socratic Drills
+            {activeScope.lessons.length} Lessons • {activeScope.competencies.length} Competencies
           </Badge>
         </div>
 
@@ -271,7 +326,7 @@ export function SubjectScopeView({ subject }: SubjectScopeViewProps) {
                   </Badge>
 
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
-                    <Sparkles className="size-3" />
+                    <Target className="size-3" />
                     <span>3 Socratic Drills</span>
                   </span>
                 </div>
@@ -320,15 +375,40 @@ export function SubjectScopeView({ subject }: SubjectScopeViewProps) {
           <div className="flex size-8 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <CheckCircle2 className="size-4.5" />
           </div>
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold font-heading text-foreground">
-              Prescribed Learning Competencies
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Mandatory knowledge and skills aligned with DepEd Order No. 015, s. 2026 MATATAG standards.
-            </p>
+            <div>
+              <h2 className="text-xl sm:text-2xl font-bold font-heading text-foreground">
+                Prescribed Learning Competencies
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Official DepEd Most Essential Learning Competencies (MELCs) and Curriculum Guide codes for {activeScope.grade} {activeScope.term}.
+              </p>
+            </div>
           </div>
-        </div>
+
+        {(activeScope.contentStandards.length > 0 || activeScope.performanceStandards.length > 0) && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {activeScope.contentStandards.length > 0 && (
+              <div className="rounded-2xl border border-border/70 bg-muted/20 p-4 space-y-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                  Content Standards
+                </span>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {activeScope.contentStandards.slice(0, 2).join(" • ")}
+                </p>
+              </div>
+            )}
+            {activeScope.performanceStandards.length > 0 && (
+              <div className="rounded-2xl border border-border/70 bg-muted/20 p-4 space-y-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                  Performance Standards
+                </span>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  {activeScope.performanceStandards.slice(0, 2).join(" • ")}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {activeScope.competencies.map((competency, idx) => (
@@ -388,7 +468,7 @@ export function SubjectScopeView({ subject }: SubjectScopeViewProps) {
             Stuck on complex {subject.name} concepts?
           </h3>
           <p className="text-xs sm:text-sm text-muted-foreground max-w-xl leading-relaxed">
-            Practice with 24 verified drills per lesson. Our Google Gemini Socratic AI guides you with step-by-step reasoning in English, Taglish, or Cebuano without spoiling test answers.
+            Practice with structured Study Mode and Exam Mode quizzes. Our Google Gemini Socratic AI guides you with step-by-step reasoning in English, Taglish, or Cebuano without spoiling test answers.
           </p>
         </div>
 

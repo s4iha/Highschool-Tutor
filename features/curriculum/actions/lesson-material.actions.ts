@@ -14,6 +14,7 @@ import {
 } from "../utils/melcs-registry";
 import { CURRENT_MELC_VERSION, type LessonMelcBundle } from "../types/melcs.types";
 import { runSingleFlight } from "../utils/single-flight";
+import { resolveEffectiveTargetLessons } from "@/features/settings/lib/public-config.server";
 
 export interface LessonMaterialData {
   id?: string;
@@ -76,7 +77,7 @@ ${(concepts.length > 0 ? concepts : competencies.slice(0, 3)).map((c) => `- **${
 
 const SaveLessonMaterialSchema = z.object({
   subjectSlug: z.string().min(1),
-  lessonNumber: z.number().int().min(1).max(25),
+  lessonNumber: z.number().int().min(1).max(30),
   lessonTitle: z.string().min(1).max(200),
   content: z.string().min(10, "Lesson content must be at least 10 characters long"),
   summary: z.string().optional(),
@@ -191,7 +192,8 @@ export async function getLessonMaterialAction(
         dbMaterial.melcVersion === undefined);
 
     if (isAlignedOrCurated && dbMaterial) {
-      const localBundle = getLessonMelcBundle(subjectSlug, num);
+      const { targetLessons } = await resolveEffectiveTargetLessons(subjectSlug);
+      const localBundle = getLessonMelcBundle(subjectSlug, num, targetLessons);
       console.info(
         `[LessonMaterial] DB short-circuit hit for ${subjectSlug} L${num} (curated=${Boolean(
           dbMaterial.isAdminCurated
@@ -222,15 +224,17 @@ export async function getLessonMaterialAction(
             rechecked.melcVersion === undefined);
 
         if (isRecheckedAligned && rechecked) {
-          return mapDbMaterialToData(rechecked, getLessonMelcBundle(subjectSlug, num));
+          const { targetLessons } = await resolveEffectiveTargetLessons(subjectSlug);
+          return mapDbMaterialToData(rechecked, getLessonMelcBundle(subjectSlug, num, targetLessons));
         }
 
         const lessonsResult = await getLessonsAction(subjectSlug);
         const lesson = lessonsResult.lessons?.find((l) => l.number === num);
+        const { targetLessons } = await resolveEffectiveTargetLessons(subjectSlug);
         const melcBundle = getLessonMelcBundle(
           subjectSlug,
           num,
-          lessonsResult.lessons?.length || 8
+          lessonsResult.lessons?.length || targetLessons
         );
 
         const subjectName = subject?.name || subjectSlug;
@@ -602,9 +606,10 @@ export async function regenerateSubjectLessonsMelcsAction(
     }
 
     const lessonsRes = await getLessonsAction(subjectSlug);
+    const { targetLessons } = await resolveEffectiveTargetLessons(subjectSlug);
     const melcBundles = getSubjectLessonMelcBundles(
       subjectSlug,
-      lessonsRes.lessons.length || 8
+      lessonsRes.lessons.length || targetLessons
     );
 
     const existingMaterials = await prisma.lessonMaterial.findMany({

@@ -10,7 +10,7 @@ import {
   CheckCircle2,
   XCircle,
   Loader2,
-  Sparkles,
+  Lightbulb,
   RefreshCw,
   Trophy,
   RotateCcw,
@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import { useUser } from "@/features/auth/hooks/useUser";
 import { isAdminRole } from "@/features/auth/lib/rbac";
+import { getTrialStatus } from "../utils/tier-guardrails";
+import { usePublicConfigQuery } from "@/features/settings";
 import { useAiPromptsModalStore } from "@/shared/hooks/useAiPromptsModalStore";
 import { useUpgradeModalStore } from "@/shared/hooks/useUpgradeModalStore";
 import type { Subject, QuizQuestion } from "../types/curriculum.types";
@@ -62,6 +64,12 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const { user } = useUser();
+  const { data: publicConfig } = usePublicConfigQuery();
+  const trialDays = publicConfig?.trialDurationDays ?? 30;
+  const trialDaysRef = React.useRef(trialDays);
+  React.useEffect(() => {
+    trialDaysRef.current = trialDays;
+  }, [trialDays]);
   const openPromptsModal = useAiPromptsModalStore((s) => s.openModal);
 
   const urlSession = searchParams.get("session") || searchParams.get("sessionId");
@@ -144,7 +152,7 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
           if (res.error === "TRIAL_EXPIRED") {
             useUpgradeModalStore.getState().openUpgradeModal({
               featureName: "Interactive Quizzes",
-              reason: "Your 30-day free trial has expired. Upgrade to an Annual or Monthly Pass to continue taking quizzes.",
+              reason: `Your ${trialDaysRef.current}-day free trial has expired. Upgrade to an Annual or Monthly Pass to continue taking quizzes.`,
             });
             router.push(`/curriculum/${subject.slug}`);
             return;
@@ -560,7 +568,10 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
       : currentQ.explanation;
   const displayExplanation = formatMathAndUnicode(rawExplanation);
 
-  const isPremiumUser = isAdminRole(user?.role) || user?.subscription?.status === "ACTIVE"; // Admin and subscribed users
+  const isPremiumUser =
+    isAdminRole(user?.role) ||
+    user?.subscription?.status === "ACTIVE" ||
+    getTrialStatus(user?.createdAt, trialDays, user?.subscription).isTrialActive;
 
   return (
     <div className="mx-auto max-w-3xl flex flex-col h-[calc(100dvh-5.5rem)] min-h-[560px] max-h-[880px] pb-2">
@@ -656,10 +667,19 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => openPromptsModal(lessonTitle || subject.name)}
+                  onClick={() =>
+                    openPromptsModal({
+                      topic: lessonTitle || subject.name,
+                      subjectSlug: subject.slug,
+                      subjectName: subject.name,
+                      grade: subject.grade,
+                      term: subject.term,
+                      questionText: currentQ?.question,
+                    })
+                  }
                   className="gap-1.5 text-xs text-primary border-primary/30 hover:bg-primary/10 rounded-xl font-bold cursor-pointer"
                 >
-                  <Sparkles className="size-3.5 text-amber-500" />
+                  <Lightbulb className="size-3.5 text-amber-500" />
                   <span>AI Study Prompts</span>
                 </Button>
               </div>

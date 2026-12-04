@@ -24,6 +24,7 @@ export interface TrialReminderEmailParams {
   recipientEmail: string;
   recipientName?: string;
   daysRemaining: number;
+  trialDurationDays?: number;
   upgradeUrl?: string;
 }
 
@@ -94,7 +95,7 @@ export async function sendTransactionalEmail(payload: SendEmailPayload): Promise
  * Dispatches a formatted 7-day trial expiration reminder notice.
  */
 export async function sendTrialReminderEmail(params: TrialReminderEmailParams): Promise<EmailSendResult> {
-  const { recipientEmail, recipientName, daysRemaining, upgradeUrl = "https://highschooltutor.ph/pricing" } = params;
+  const { recipientEmail, recipientName, daysRemaining, trialDurationDays = 30, upgradeUrl = "https://highschooltutor.ph/pricing" } = params;
   const displayName = recipientName?.trim() || "High School Scholar";
 
   const subject = `Your HighSchool Tutor Trial Ends in ${daysRemaining} Days — Keep Your Unlimited AI Tutoring`;
@@ -118,7 +119,7 @@ export async function sendTrialReminderEmail(params: TrialReminderEmailParams): 
             
             <p style="font-size: 14px; line-height: 1.6; color: #334155;">
               We hope you are mastering your lessons and acing your practice quizzes! This is a friendly reminder that your 
-              <strong>30-Day Free Trial</strong> will conclude in exactly <strong>${daysRemaining} days</strong>.
+              <strong>${trialDurationDays}-Day Free Trial</strong> will conclude in exactly <strong>${daysRemaining} days</strong>.
             </p>
 
             <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 16px; margin: 24px 0;">
@@ -159,6 +160,6 @@ export async function sendTrialReminderEmail(params: TrialReminderEmailParams): 
     to: recipientEmail,
     subject,
     html,
-    text: `Hello ${displayName},\n\nYour 30-Day Free Trial for HighSchool Tutor will expire in ${daysRemaining} days.\n\nTo keep full access to all DepEd MATATAG lessons, quizzes, and AI tutoring, upgrade your pass at: ${upgradeUrl}\n\nThank you,\nHighSchool Tutor Team`,
+    text: `Hello ${displayName},\n\nYour ${trialDurationDays}-Day Free Trial for HighSchool Tutor will expire in ${daysRemaining} days.\n\nTo keep full access to all DepEd MATATAG lessons, quizzes, and AI tutoring, upgrade your pass at: ${upgradeUrl}\n\nThank you,\nHighSchool Tutor Team`,
   });
 }

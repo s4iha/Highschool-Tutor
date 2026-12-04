@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Send, Bot, Loader2, Lightbulb, HelpCircle, Sparkles, Clock } from "lucide-react";
+import { Send, Bot, Loader2, Lightbulb, HelpCircle, Clock, BookOpen } from "lucide-react";
 import { toast } from "sonner";
 import type { QuizQuestion, TutorMessage } from "../types/curriculum.types";
 import { askTutorAction, getAiCreditsStatusAction } from "../actions/curriculum.actions";
@@ -11,6 +11,11 @@ import { Textarea } from "@/shared/components/ui/textarea";
 import { Badge } from "@/shared/components/ui/badge";
 import { MarkdownRenderer } from "@/shared/components/ui/MarkdownRenderer";
 import { formatMathAndUnicode } from "../utils/math-format";
+import {
+  getTutorGreeting,
+  getTutorQuickPrompts,
+} from "../utils/subject-prompt-context";
+import { usePublicConfigQuery } from "@/features/settings";
 import { useUpgradeModalStore } from "@/shared/hooks/useUpgradeModalStore";
 
 interface AITutorDrawerProps {
@@ -55,6 +60,8 @@ export function AITutorDrawer({
   const [isUnlimited, setIsUnlimited] = React.useState(false);
   const [rateLimitNotice, setRateLimitNotice] = React.useState<string | null>(null);
   const scrollRef = React.useRef<HTMLDivElement>(null);
+  const { data: publicConfig } = usePublicConfigQuery();
+  const trialDays = publicConfig?.trialDurationDays ?? 30;
 
   const questionNumber = questionIndex !== undefined ? questionIndex + 1 : 1;
 
@@ -84,26 +91,47 @@ export function AITutorDrawer({
     }
   }, [isOpen]);
 
-  // Compute greeting dynamically based on active persona and language
-  const isTaglishOrFilipino =
-    activeLanguage.toLowerCase().includes("taglish") ||
-    activeLanguage.toLowerCase().includes("filipino");
+  const greeting = React.useMemo(
+    () =>
+      getTutorGreeting({
+        subjectSlug,
+        subjectName,
+        lessonTitle,
+        persona: activePersona,
+        language: activeLanguage,
+        questionNumber,
+        questionText: currentQuestion.question,
+      }),
+    [
+      activePersona,
+      activeLanguage,
+      questionNumber,
+      lessonTitle,
+      subjectSlug,
+      subjectName,
+      currentQuestion.question,
+    ]
+  );
 
-  const greeting = React.useMemo(() => {
-    if (activePersona === "detailed") {
-      return isTaglishOrFilipino
-        ? `Kumusta! Ako ang iyong AI Comprehensive Tutor para sa **Tanong #${questionNumber}** (${lessonTitle}). Handa akong magbigay ng detalyadong step-by-step breakdown sa formula at solusyon ng partikular na tanong na ito!`
-        : `Hello! I am your AI Comprehensive Tutor for **Question #${questionNumber}** (${lessonTitle}). I'm here to provide a full step-by-step breakdown of the formula and concept behind this specific question.`;
-    }
-    if (activePersona === "exam-prep") {
-      return isTaglishOrFilipino
-        ? `Kumusta! Ako ang iyong AI Exam Reviewer para sa **Tanong #${questionNumber}**. Pag-aralan natin ang elimination tactics at exam pointers para sa problemang ito!`
-        : `Hello! I am your AI Exam Reviewer for **Question #${questionNumber}**. Let's examine option elimination tactics and periodic test pointers for this specific problem.`;
-    }
-    return isTaglishOrFilipino
-      ? `Kumusta! Ako ang iyong AI Socratic Tutor para sa **Tanong #${questionNumber}**. Paano kita matutulungang masuri ang tanong na ito nang hindi agad ibinibigay ang sagot? Ano ang unang napapansin mo sa ibinigay na sitwasyon o equation?`
-      : `Hello! I am your AI Socratic Tutor for **Question #${questionNumber}**. How can I guide you through analyzing this problem without revealing the answer? What is your initial thought on the given conditions?`;
-  }, [activePersona, isTaglishOrFilipino, questionNumber, lessonTitle]);
+  const quickPrompts = React.useMemo(
+    () =>
+      getTutorQuickPrompts({
+        subjectSlug,
+        subjectName,
+        lessonTitle,
+        questionNumber,
+        questionText: currentQuestion.question,
+        userSelectedAnswer,
+      }),
+    [
+      subjectSlug,
+      subjectName,
+      lessonTitle,
+      questionNumber,
+      currentQuestion.question,
+      userSelectedAnswer,
+    ]
+  );
 
   const allMessages: TutorMessage[] = React.useMemo(
     () => [{ role: "assistant", content: greeting }, ...conversation],
@@ -209,7 +237,7 @@ export function AITutorDrawer({
         onOpenChange(false);
         useUpgradeModalStore.getState().openUpgradeModal({
           featureName: "AI Tutor",
-          reason: "Your 30-day free trial has expired. Upgrade to an Annual or Monthly Pass to continue using the Socratic AI Tutor.",
+          reason: `Your ${trialDays}-day free trial has expired. Upgrade to an Annual or Monthly Pass to continue using the Socratic AI Tutor.`,
         });
         setLoading(false);
         return;
@@ -274,7 +302,7 @@ export function AITutorDrawer({
                 variant="outline"
                 className="shrink-0 text-[11px] font-semibold flex items-center gap-1.5 bg-background border-border/80 text-foreground"
               >
-                <Sparkles className="size-3 text-amber-500" />
+                <Bot className="size-3 text-amber-500" />
                 <span>{isUnlimited ? "Unlimited" : `${creditsRemaining} left`}</span>
               </Badge>
             )}
@@ -377,42 +405,36 @@ export function AITutorDrawer({
           )}
         </div>
 
-        {/* Quick Prompts Bar */}
+        {/* Adaptive Quick Prompts Bar */}
         <div className="px-3 py-2 border-t border-border/40 bg-muted/10">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleQuickPrompt(`Can you give me a subtle hint to solve Question #${questionNumber}?`)}
-              disabled={loading || (creditsRemaining === 0 && !isUnlimited)}
-              className="h-7 text-[11px] px-2.5 gap-1 shrink-0"
-            >
-              <Lightbulb className="size-3 text-amber-500" />
-              <span>Hint for Q#{questionNumber}</span>
-            </Button>
-
-            {userSelectedAnswer && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => handleQuickPrompt(`Why might someone pick Option ${userSelectedAnswer}, and what is the misconception?`)}
-                disabled={loading || (creditsRemaining === 0 && !isUnlimited)}
-                className="h-7 text-[11px] px-2.5 gap-1 shrink-0"
-              >
-                <HelpCircle className="size-3 text-rose-500" />
-                <span>Analyze Option {userSelectedAnswer}</span>
-              </Button>
-            )}
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleQuickPrompt("What formula or concept applies to this specific question?")}
-              disabled={loading || (creditsRemaining === 0 && !isUnlimited)}
-              className="h-7 text-[11px] px-2.5 gap-1 shrink-0"
-            >
-              <span>📐 Concept/Formula</span>
-            </Button>
+            {quickPrompts.map((chip) => {
+              const Icon =
+                chip.id === "hint"
+                  ? Lightbulb
+                  : chip.id === "analyze-option"
+                  ? HelpCircle
+                  : BookOpen;
+              const iconColor =
+                chip.id === "hint"
+                  ? "text-amber-500"
+                  : chip.id === "analyze-option"
+                  ? "text-rose-500"
+                  : "text-primary";
+              return (
+                <Button
+                  key={chip.id}
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleQuickPrompt(chip.prompt)}
+                  disabled={loading || (creditsRemaining === 0 && !isUnlimited)}
+                  className="h-7 text-[11px] px-2.5 gap-1 shrink-0"
+                >
+                  <Icon className={`size-3 ${iconColor}`} />
+                  <span>{chip.label}</span>
+                </Button>
+              );
+            })}
           </div>
         </div>
 

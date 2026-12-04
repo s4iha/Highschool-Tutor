@@ -60,6 +60,7 @@ describe("Diagnostic 'Weak Points' by Topic (DepEd DO 015 s. 2026 Passing Thresh
     jest.clearAllMocks();
     (getCurrentUser as jest.Mock).mockResolvedValue(mockUser);
     (prisma.cachedLesson.findUnique as jest.Mock).mockResolvedValue({
+      isAdminCurated: true,
       lessons: [
         { number: 1, title: "Functions and Relations", summary: "Basics of functions", keyConcepts: ["Domain", "Range"] },
         { number: 2, title: "Rational Functions", summary: "Rational functions", keyConcepts: ["Asymptotes", "Intercepts"] },

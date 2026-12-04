@@ -10,6 +10,7 @@ import { Button } from "@/shared/components/ui/button";
 import { Badge } from "@/shared/components/ui/badge";
 import { Progress } from "@/shared/components/ui/progress";
 import { cn } from "@/lib/utils";
+import { UNIQUE_SUBJECT_COUNT } from "@/features/curriculum/utils/curriculum-data";
 
 interface TrialCountdownWidgetProps {
   className?: string;
@@ -47,7 +48,7 @@ export function TrialCountdownWidget({ className }: TrialCountdownWidgetProps) {
               {user.subscription?.plan === "ANNUAL" ? "Annual Pass Active" : "Monthly Pass Active"}
             </p>
             <p className="text-muted-foreground text-[11px]">
-              Full access to all 130+ DepEd subjects, lessons, and AI tutors.
+              Full access to all {UNIQUE_SUBJECT_COUNT} DepEd subjects, lessons, and AI tutors.
             </p>
           </div>
         </div>
@@ -75,7 +76,7 @@ export function TrialCountdownWidget({ className }: TrialCountdownWidgetProps) {
             </div>
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <h4 className="text-sm font-bold text-foreground">30-Day Free Trial Has Ended</h4>
+                <h4 className="text-sm font-bold text-foreground">{trialDurationDays}-Day Free Trial Has Ended</h4>
                 <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-[10px] text-amber-600 dark:text-amber-400">
                   Trial Expired
                 </Badge>
@@ -87,7 +88,7 @@ export function TrialCountdownWidget({ className }: TrialCountdownWidgetProps) {
           </div>
 
           <Button
-            onClick={() => openUpgradeModal({ reason: "Continue unlimited learning after your 30-day trial." })}
+            onClick={() => openUpgradeModal({ reason: `Continue unlimited learning after your ${trialDurationDays}-day trial.` })}
             size="sm"
             className="shrink-0 gap-1.5 rounded-xl font-semibold shadow-xs"
           >
@@ -116,7 +117,7 @@ export function TrialCountdownWidget({ className }: TrialCountdownWidgetProps) {
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <h4 className="text-sm font-bold text-foreground">
-                30-Day Free Trial — Full Access
+                {trialDurationDays}-Day Free Trial — Full Access
               </h4>
               <Badge variant="secondary" className="gap-1 bg-primary/15 text-primary text-[10px] font-semibold">
                 <Timer className="size-3" />
@@ -124,7 +125,7 @@ export function TrialCountdownWidget({ className }: TrialCountdownWidgetProps) {
               </Badge>
             </div>
             <p className="text-xs text-muted-foreground max-w-xl">
-              You currently have full, unrestricted access to all DepEd subjects, competencies, and AI-assisted drills during your 30-day trial window.
+              You currently have full, unrestricted access to all DepEd subjects, competencies, and AI-assisted drills during your {trialDurationDays}-day trial window.
             </p>
 
             <div className="flex items-center gap-3 pt-1">

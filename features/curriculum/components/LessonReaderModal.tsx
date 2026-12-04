@@ -5,7 +5,7 @@ import {
   BookOpen,
   Play,
   ArrowRight,
-  Sparkles,
+  MessageSquareText,
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -96,6 +96,7 @@ export function LessonReaderModal({
                 onClick={() =>
                   openPromptsModal({
                     topic: material?.lessonTitle || lessonTitle,
+                    subjectSlug,
                     subjectName,
                     grade: subjectGrade,
                     term: subjectTerm,
@@ -105,7 +106,7 @@ export function LessonReaderModal({
                 }
                 className="h-7 px-2 text-[11px] font-bold text-primary hover:bg-primary/10 rounded-lg gap-1.5"
               >
-                <Sparkles className="size-3 text-amber-500" />
+                <MessageSquareText className="size-3 text-amber-500" />
                 <span>AI Prompts for this Lesson</span>
               </Button>
             </div>
