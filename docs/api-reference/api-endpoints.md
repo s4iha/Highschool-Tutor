@@ -27,11 +27,11 @@ Retrieves aggregated platform KPI metrics and student activity summary.
   }
   ```
 
-### 1.2 `GET /api/v1/admin/students`
+### 1.2 `GET /api/v1/admin/students`, `PATCH /api/v1/admin/students` & `POST /api/v1/admin/students/enroll`
 
-Fetches paginated student subscriber records with optional search and status filters.
+Fetches paginated student subscriber records, updates subscription status, or creates manual enrollments (`requireSuperAdmin()` — `SUPER_ADMIN` only; returns `403` for regular `ADMIN`).
 
-- **Query Parameters**:
+- **Query Parameters (`GET`)**:
   - `page` (number, default: 1)
   - `limit` (number, default: 10)
   - `search` (string, student name or email)
@@ -87,7 +87,7 @@ Updates a student's subscription status.
 
 ### 1.4 `GET /api/v1/admin/settings` & `PATCH /api/v1/admin/settings`
 
-Reads (`requireAdmin()`) or updates (`requireSuperAdmin()` — `SUPER_ADMIN` only) SaaS pricing, free-tier guardrail limits, and global Exam Mode settings.
+Reads and updates (`requireSuperAdmin()` — `SUPER_ADMIN` only on both `GET` and `PATCH`) SaaS pricing, free-tier guardrail limits, trial duration, and global Exam Mode settings. Triggers path revalidation for `/`, `/tracks`, `/subjects`, and `/terms`.
 
 - **Payload (PATCH)**:
   ```json
@@ -108,14 +108,26 @@ Reads (`requireAdmin()`) or updates (`requireSuperAdmin()` — `SUPER_ADMIN` onl
 
 ### 1.5 `GET /api/v1/config`
 
-Public configuration endpoint (`revalidate = 60`) exposing non-sensitive pricing, trial limits, `availableQuestionCounts`, `examModeQuestionCount`, and `examModeTimeLimitMinutes` to student and marketing UIs.
+Dynamic public configuration endpoint (`export const dynamic = "force-dynamic"`, `Cache-Control: no-store`) exposing non-sensitive pricing (`monthlyPricePhp`, `annualPricePhp`), trial guardrails (`trialDurationDays`, `maxTrialSubjects`, `maxFreeLessons`), `targetLessonsPerSubject`, `availableQuestionCounts`, `examModeQuestionCount`, and `examModeTimeLimitMinutes` to landing and student UIs so changes take effect immediately.
 
 ### 1.6 `GET / PATCH / DELETE /api/v1/admin/quiz-config/[slug]/[lesson]`
 
-Reads, updates, or clears the cached quiz bank for a specific subject lesson (`requireAdmin()`).
+Reads, updates, or clears the cached quiz bank for a specific subject lesson (`requireAdmin()` — `ADMIN` and `SUPER_ADMIN`).
 
 - `GET` returns `questions`, `melcVersion`, `isAdminCurated`, `createdAt`, and `updatedAt`.
 - `PATCH` persists admin-curated quiz items and sets `isAdminCurated: true` so batch/auto MELCs regeneration will not silently overwrite manual edits.
+
+### 1.7 `GET / PATCH /api/v1/admin/quiz-config/settings`
+
+Reads or updates quiz-scoped delivery knobs (`availableQuestionCounts`, `examModeQuestionCount`, `examModeTimeLimitMinutes`) directly from the Quiz Config workspace (`requireAdmin()` — `ADMIN` and `SUPER_ADMIN`). Updates sync directly into `AdminConfig` without exposing pricing or payment controls.
+
+### 1.8 `GET / PATCH / DELETE /api/v1/admin/lesson-config`
+
+Manages global default `targetLessonsPerSubject` and per-subject overrides (`SubjectLessonOverride`, bounds `1..30`) (`requireAdmin()` — `ADMIN` and `SUPER_ADMIN`).
+
+- `GET ?subjectSlug=<slug>` returns `{ globalTargetLessons, effectiveTargetLessons, overrideTargetLessons, isOverride }`.
+- `PATCH` with `{ subjectSlug, targetLessons }` upserts a per-subject override or with `{ targetLessonsPerSubject }` updates the global default; selectively sets `melcVersion: null` on mismatched non-curated `CachedLesson` rows (`isAdminCurated: false`) while preserving `isAdminCurated: true` outlines.
+- `DELETE ?subjectSlug=<slug>` removes a per-subject override so the subject reverts to the global default.
 
 ---
 

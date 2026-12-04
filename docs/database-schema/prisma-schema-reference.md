@@ -120,10 +120,24 @@ Caches structured DepEd MELCs-aligned lesson outlines to minimize Google Gemini 
 - `subjectSlug` (String, unique)
 - `subjectLabel` (String)
 - `lessons` (JSON: array of lesson objects with `number`, `title`, `summary`, `keyConcepts`, `melcCodes`, `melcCompetencies`, `contentStandards`, `weekRange`, `component`)
+- `targetLessons` (Int, default `8` — records the lesson count used when generating/caching the outline)
 - `melcVersion` (String?, nullable — `"melcs-v1"` when aligned to current DepEd MELCs index)
 - `isAdminCurated` (Boolean, default `false` — protects admin-edited outlines from automatic/batch overwrite)
 - `createdAt` (DateTime, default `now()`)
 - `updatedAt` (DateTime, default `now()`, `@updatedAt`)
+
+### 4.2b `SubjectLessonOverride` (`subject_lesson_overrides`)
+
+Stores per-subject overrides for the target number of lesson modules (managed from `/admin/lessons` via `/api/v1/admin/lesson-config`, bounds `1..30`).
+
+- `id` (String, CUID, Primary Key)
+- `subjectSlug` (String, unique — canonical curriculum subject slug)
+- `targetLessons` (Int — bounds `1..30`)
+- `updatedBy` (String?, nullable — Admin user ID)
+- `updatedAt` (DateTime, `@updatedAt`)
+- `createdAt` (DateTime, default `now()`)
+
+*Tracked Migration*: `prisma/migrations/20261204131000_add_subject_lesson_override_and_cache_count/migration.sql` adds both `subject_lesson_overrides` and `cached_lessons.target_lessons`.
 
 ### 4.3 `CachedQuiz` (`cached_quizzes`)
 
