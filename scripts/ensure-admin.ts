@@ -1,10 +1,9 @@
-import dotenv from "dotenv";
-dotenv.config({ path: ".env.local" });
-dotenv.config();
-
-import { prisma } from "../lib/prisma";
 import { AppRole } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { createScriptPrisma } from "./_prisma";
+import { parseConfiguredSuperAdminEmails } from "./_rbac";
+
+const { prisma, disconnect } = createScriptPrisma();
 
 async function main() {
   const adminEmail = (process.env.ADMIN_EMAIL || "admin@highschooltutor.ph").trim().toLowerCase();
@@ -119,14 +118,70 @@ async function main() {
     },
   });
 
+  // Sync additional SUPER_ADMIN_EMAILS entries if those accounts already exist
+  const extraSuperAdminEmails = parseConfiguredSuperAdminEmails(
+    process.env.SUPER_ADMIN_EMAILS
+  ).filter((email) => email !== adminEmail);
+
+  for (const extraEmail of extraSuperAdminEmails) {
+    const extraUser = await prisma.user.findFirst({
+      where: {
+        email: {
+          equals: extraEmail,
+          mode: "insensitive",
+        },
+      },
+      include: { roles: true },
+    });
+
+    if (!extraUser) {
+      console.log(
+        `ℹ️ SUPER_ADMIN_EMAILS entry ${extraEmail} has not signed in yet; will be promoted on first sign-in.`
+      );
+      continue;
+    }
+
+    await prisma.userRole.upsert({
+      where: {
+        userId_role: {
+          userId: extraUser.id,
+          role: AppRole.SUPER_ADMIN,
+        },
+      },
+      update: {},
+      create: {
+        userId: extraUser.id,
+        role: AppRole.SUPER_ADMIN,
+      },
+    });
+
+    await prisma.profile.upsert({
+      where: { id: extraUser.id },
+      update: { hasOnboarded: true },
+      create: {
+        id: extraUser.id,
+        fullName: extraUser.name || "Administrator",
+        email: extraUser.email,
+        hasOnboarded: true,
+      },
+    });
+
+    console.log(
+      `🛡️ Verified SUPER_ADMIN role for allowlisted account: ${extraUser.email}`
+    );
+  }
+
   console.log(`⚙️ AdminConfig verified (Pricing: ₱${config.monthlyPricePhp}/mo, ₱${config.annualPricePhp}/yr).`);
   console.log(`🎉 Administrator provisioned successfully:`);
   console.log(`   Email: ${adminEmail}`);
   console.log(`   Role:  SUPER_ADMIN`);
-  process.exit(0);
 }
 
-main().catch((err) => {
-  console.error("❌ Failed to ensure admin:", err);
-  process.exit(1);
-});
+main()
+  .catch((err) => {
+    console.error("❌ Failed to ensure admin:", err);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await disconnect();
+  });

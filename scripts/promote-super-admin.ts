@@ -1,14 +1,12 @@
-import dotenv from "dotenv";
-dotenv.config({ path: ".env.local" });
-dotenv.config();
-
 import { AppRole } from "@prisma/client";
-import { prisma } from "../lib/prisma";
+import { createScriptPrisma } from "./_prisma";
 import {
   classifyRoleChange,
   resolveEffectiveRole,
   type RoleLevel,
-} from "../features/auth/lib/rbac";
+} from "./_rbac";
+
+const { prisma, disconnect } = createScriptPrisma();
 
 function parseArgs(argv: string[]): { email?: string; role: "SUPER_ADMIN" | "ADMIN" } {
   let email: string | undefined;
@@ -37,7 +35,8 @@ async function main() {
     console.error(
       "Usage: npx tsx scripts/promote-super-admin.ts <user-email@gmail.com> [--role=SUPER_ADMIN|ADMIN]"
     );
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   const user = await prisma.user.findFirst({
@@ -57,7 +56,8 @@ async function main() {
     console.error(
       `❌ No user found with email "${email}". Ask them to sign in once via Google OAuth (or register), then re-run this command.`
     );
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   const previousRole: RoleLevel = resolveEffectiveRole(user.roles);
@@ -143,8 +143,8 @@ async function main() {
 main()
   .catch((err) => {
     console.error("❌ Failed to promote user:", err);
-    process.exit(1);
+    process.exitCode = 1;
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    await disconnect();
   });

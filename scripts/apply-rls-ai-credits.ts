@@ -1,4 +1,6 @@
-import { prisma } from "../lib/prisma";
+import { createScriptPrisma } from "./_prisma";
+
+const { prisma, disconnect } = createScriptPrisma();
 
 async function main() {
   await prisma.$executeRawUnsafe(`
@@ -21,10 +23,13 @@ async function main() {
     END $$;
   `);
   console.log("RLS applied successfully to ai_credit_usage");
-  process.exit(0);
 }
 
-main().catch((err) => {
-  console.error("Error applying RLS:", err);
-  process.exit(1);
-});
+main()
+  .catch((err) => {
+    console.error("Error applying RLS:", err);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await disconnect();
+  });
