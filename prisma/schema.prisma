@@ -286,37 +286,47 @@ model TrialSubject {
 }
 
 model CachedLesson {
-  id           String   @id @default(cuid())
-  subjectSlug  String   @unique
-  subjectLabel String
-  lessons      Json
-  createdAt    DateTime @default(now())
+  id             String   @id @default(cuid())
+  subjectSlug    String   @unique
+  subjectLabel   String
+  lessons        Json
+  melcVersion    String?
+  isAdminCurated Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @default(now()) @updatedAt
 
   @@map("cached_lessons")
 }
 
 model CachedQuiz {
-  id           String   @id @default(cuid())
-  subjectSlug  String
-  lessonNumber Int
-  lessonTitle  String
-  questions    Json
-  createdAt    DateTime @default(now())
+  id             String   @id @default(cuid())
+  subjectSlug    String
+  lessonNumber   Int
+  lessonTitle    String
+  questions      Json
+  melcVersion    String?
+  isAdminCurated Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @default(now()) @updatedAt
 
   @@unique([subjectSlug, lessonNumber])
   @@map("cached_quizzes")
 }
 
 model LessonMaterial {
-  id           String   @id @default(cuid())
-  subjectSlug  String
-  lessonNumber Int
-  lessonTitle  String
-  content      String   @db.Text
-  summary      String?  @db.Text
-  keyTakeaways Json?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id               String   @id @default(cuid())
+  subjectSlug      String
+  lessonNumber     Int
+  lessonTitle      String
+  content          String   @db.Text
+  summary          String?  @db.Text
+  keyTakeaways     Json?
+  melcCodes        Json?
+  melcCompetencies Json?
+  melcVersion      String?
+  isAdminCurated   Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   @@unique([subjectSlug, lessonNumber])
   @@index([subjectSlug, lessonNumber])
@@ -343,20 +353,22 @@ model QuizAttempt {
 }
 
 model QuizSession {
-  id            String    @id @default(cuid())
-  userId        String?
-  subjectSlug   String
-  lessonNumber  Int
-  lessonTitle   String    @default("")
-  mode          String    @default("study")
+  id                  String    @id @default(cuid())
+  userId              String?
+  subjectSlug         String
+  lessonNumber        Int
+  lessonTitle         String    @default("")
+  mode                String    @default("study")
   questionCount       Int       @default(10)
+  timeLimitMinutes    Int?
+  expiresAt           DateTime?
   activeQuestionIndex Int       @default(0)
-  questions     Json
-  userAnswers   Json?
-  score         Int?
-  total         Int?
-  completedAt   DateTime?
-  createdAt     DateTime  @default(now())
+  questions           Json
+  userAnswers         Json?
+  score               Int?
+  total               Int?
+  completedAt         DateTime?
+  createdAt           DateTime  @default(now())
 
   user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -446,21 +458,23 @@ enum AudienceType {
 }
 
 model AdminConfig {
-  id                   String   @id @default(cuid())
-  monthlyPricePhp      Int      @default(299)
-  annualPricePhp       Int      @default(2499)
-  maxTrialSubjects     Int      @default(3)
-  maxFreeLessons       Int      @default(3)
-  targetLessonsPerSubject Int   @default(8)
-  trialDurationDays    Int      @default(30)
-  availableQuestionCounts String @default("5, 10, 15, 20")
-  gcashReceiverNumber  String   @default("0917-888-4321")
-  gcashAccountName     String   @default("HIGHSCHOOL TUTOR PH")
-  mayaReceiverNumber   String   @default("0918-999-8765")
-  mayaAccountName      String   @default("HIGHSCHOOL TUTOR PH")
-  enableAiTutorTrial   Boolean  @default(true)
-  promoDiscountPercent Int      @default(20)
-  updatedAt            DateTime @updatedAt
+  id                       String   @id @default(cuid())
+  monthlyPricePhp          Int      @default(299)
+  annualPricePhp           Int      @default(2499)
+  maxTrialSubjects         Int      @default(3)
+  maxFreeLessons           Int      @default(3)
+  targetLessonsPerSubject  Int      @default(8)
+  trialDurationDays        Int      @default(30)
+  availableQuestionCounts  String   @default("5, 10, 15, 20")
+  examModeQuestionCount    Int      @default(30)
+  examModeTimeLimitMinutes Int      @default(60)
+  gcashReceiverNumber      String   @default("0917-888-4321")
+  gcashAccountName         String   @default("HIGHSCHOOL TUTOR PH")
+  mayaReceiverNumber       String   @default("0918-999-8765")
+  mayaAccountName          String   @default("HIGHSCHOOL TUTOR PH")
+  enableAiTutorTrial       Boolean  @default(true)
+  promoDiscountPercent     Int      @default(20)
+  updatedAt                DateTime @updatedAt
 
   @@map("admin_config")
 }
