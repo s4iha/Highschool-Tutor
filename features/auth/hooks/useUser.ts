@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useOnboardingModalStore } from "@/shared/hooks/useOnboardingModalStore";
+import { isAdminRole } from "@/features/auth/lib/rbac";
 import React from "react";
 
 export interface UserData {
   id: string;
   email: string;
   name: string;
+  emailVerified?: boolean;
   image?: string | null;
   role: string;
   createdAt?: string;
@@ -44,7 +46,7 @@ export function useUser() {
   const user = query.data?.user ?? null;
 
   React.useEffect(() => {
-    if (user && user.role !== "ADMIN" && (!user.profile || !user.profile.hasOnboarded)) {
+    if (user && !isAdminRole(user.role) && (!user.profile || !user.profile.hasOnboarded)) {
       openOnboardingModal();
     }
   }, [user, openOnboardingModal]);

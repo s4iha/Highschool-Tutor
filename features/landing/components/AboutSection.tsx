@@ -10,13 +10,22 @@ import {
   GraduationCap,
 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
+import { usePublicConfigQuery } from "@/features/settings";
+import type { PublicConfig } from "@/features/settings/types/config.types";
 
-export function AboutSection() {
+interface AboutSectionProps {
+  initialConfig?: PublicConfig;
+}
+
+export function AboutSection({ initialConfig }: AboutSectionProps) {
+  const { data: publicConfig } = usePublicConfigQuery(initialConfig);
+  const targetLessons = publicConfig?.targetLessonsPerSubject ?? 8;
+
   const benefits = [
-    "8 focused lesson modules per subject aligned with DepEd K-12 MATATAG competencies",
-    "24 practice drills with instant grading, feedback, and verified answer keys",
+    `${targetLessons} focused lesson modules per course, 100% tailored to official DepEd MELCs`,
+    "Dynamic Study Mode and Exam Mode quizzes with instant feedback and verified answer explanations",
     "Interactive Socratic AI Tutor providing step-by-step guidance in English and Taglish",
-    "DepEd DO 015 s. 2026 score transmutation engine with per-subject mastery tracking and diagnostic weak-point analysis",
+    "DepEd DO 015 s. 2026 Written-Work & Exam Readiness Estimator with weak-point mastery tracking",
   ];
 
   return (
@@ -32,7 +41,7 @@ export function AboutSection() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
           {/* Left Column: Image Collage & Stamp */}
-          <div className="lg:col-span-6 relative">
+          <div className="lg:col-span-6 relative pb-8 sm:pb-6 lg:pb-0">
             {/* Background Decorative Dot Grid */}
             <div className="absolute -top-6 -right-6 hidden sm:grid grid-cols-6 gap-2 opacity-25 dark:opacity-10 -z-10">
               {[...Array(24)].map((_, i) => (
@@ -53,18 +62,18 @@ export function AboutSection() {
               </div>
 
               {/* Overlapping Secondary Image: Student Writing */}
-              <div className="absolute -bottom-10 -right-4 sm:-right-8 w-44 sm:w-56 aspect-square rounded-2xl overflow-hidden shadow-2xl border-4 border-card bg-card z-20">
+              <div className="absolute -bottom-8 right-2 sm:-bottom-10 sm:-right-6 w-36 sm:w-52 aspect-square rounded-2xl overflow-hidden shadow-2xl border-4 border-card bg-card z-20">
                 <Image
                   src="/images/filipino-student-writing.jpg"
                   alt="Filipina high school student taking notes in her study notebook"
                   fill
-                  sizes="(max-width: 640px) 176px, 224px"
+                  sizes="(max-width: 640px) 144px, 208px"
                   className="object-cover hover:scale-105 transition-transform duration-500"
                 />
               </div>
 
               {/* Floating Circular Badge: "QUALITY EDUCATION • BETTER FUTURE •" */}
-              <div className="absolute -bottom-6 -left-4 sm:-left-6 w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-card shadow-xl border-4 border-primary/20 flex items-center justify-center z-30 group hover:scale-105 transition-transform duration-300">
+              <div className="absolute -bottom-6 left-2 sm:-left-6 w-24 h-24 sm:w-32 sm:h-32 rounded-full bg-card shadow-xl border-4 border-primary/20 flex items-center justify-center z-30 group hover:scale-105 transition-transform duration-300">
                 {/* Circular Rotating Text SVG */}
                 <svg className="w-full h-full animate-[spin_20s_linear_infinite]" viewBox="0 0 100 100">
                   <path
@@ -102,7 +111,7 @@ export function AboutSection() {
 
             {/* Description */}
             <p className="text-base text-muted-foreground leading-relaxed font-normal">
-              HighSchool Tutor structures Junior &amp; Senior High School subjects into standardized 8-lesson modules and 24 practice drills, backed by 24/7 AI Socratic explanation support in Taglish so students master complex concepts with confidence.
+              HighSchool Tutor organizes Junior &amp; Senior High School subjects into {targetLessons}-lesson MELCs-aligned modules and adaptive practice quizzes, backed by 24/7 Socratic AI explanations in English and Taglish so students build real written-work confidence.
             </p>
 
             {/* Checklist items */}

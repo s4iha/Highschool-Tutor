@@ -22,7 +22,7 @@ import {
   LayoutGrid,
   List,
   ClipboardList,
-  Sparkles,
+  BrainCircuit,
 } from "lucide-react";
 import { useDashboardStore, DashboardTab } from "../hooks/useDashboardStore";
 import { useUpgradeModalStore } from "@/shared/hooks/useUpgradeModalStore";
@@ -404,35 +404,47 @@ export default function StudentDashboardView({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-primary font-bold text-xs">
-                    <Sparkles className="w-4 h-4 text-amber-500" />
+                    <BrainCircuit className="w-4 h-4 text-amber-500" />
                     <span>AI Study Tutor Guide</span>
                   </div>
                   <Badge variant="outline" className="text-[10px]">
-                    10 Ready Prompts
+                    Context-Matched
                   </Badge>
                 </div>
                 <h4 className="text-sm font-bold text-foreground">
                   Using AI as Your Study Tutor
                 </h4>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Turn ChatGPT, Claude, or Gemini into your personal high school tutor with structured prompts.
+                  Turn ChatGPT, Claude, or Gemini into your personal high school tutor with structured prompts tailored to your active subject.
                 </p>
 
                 {/* Quick Prompts */}
                 <div className="space-y-1.5 pt-2">
                   <button
                     type="button"
-                    onClick={() => openPromptsModal(activeLearning?.lessonTitle || "Rational Functions")}
+                    onClick={() =>
+                      openPromptsModal({
+                        topic: activeLearning?.lessonTitle,
+                        subjectSlug: activeLearning?.subjectSlug,
+                        subjectName: activeLearning?.subjectName,
+                      })
+                    }
                     className="w-full text-left p-2.5 rounded-xl bg-muted/60 hover:bg-muted text-[11px] font-medium text-foreground border border-border transition-colors block cursor-pointer"
                   >
-                    💡 &quot;Explain [Topic] in simple terms as if I am 14...&quot;
+                    💡 &quot;Explain [Topic] in clear terms as if I am seeing it first time...&quot;
                   </button>
                   <button
                     type="button"
-                    onClick={() => openPromptsModal(activeLearning?.lessonTitle || "Rational Functions")}
+                    onClick={() =>
+                      openPromptsModal({
+                        topic: activeLearning?.lessonTitle,
+                        subjectSlug: activeLearning?.subjectSlug,
+                        subjectName: activeLearning?.subjectName,
+                      })
+                    }
                     className="w-full text-left p-2.5 rounded-xl bg-muted/60 hover:bg-muted text-[11px] font-medium text-foreground border border-border transition-colors block cursor-pointer"
                   >
-                    🔍 &quot;Break down how [Topic] works step-by-step...&quot;
+                    🔍 &quot;Break down the essential ideas of [Topic] step-by-step...&quot;
                   </button>
                 </div>
               </div>
@@ -440,10 +452,16 @@ export default function StudentDashboardView({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => openPromptsModal(activeLearning?.lessonTitle)}
+                onClick={() =>
+                  openPromptsModal({
+                    topic: activeLearning?.lessonTitle,
+                    subjectSlug: activeLearning?.subjectSlug,
+                    subjectName: activeLearning?.subjectName,
+                  })
+                }
                 className="w-full rounded-xl text-xs font-bold gap-2 mt-4 cursor-pointer"
               >
-                <span>Open 10 Copy-and-Paste Prompts</span>
+                <span>Open Context-Matched Prompts</span>
                 <ChevronRight className="w-4 h-4" />
               </Button>
             </div>
@@ -668,7 +686,13 @@ export default function StudentDashboardView({
 
       {/* Pre-configured AI Study Prompts Help Modal & Floating Action Button */}
       <AiPromptsHelpModal />
-      <AiPromptsFab topic={activeLearning?.lessonTitle} />
+      <AiPromptsFab
+        payload={{
+          topic: activeLearning?.lessonTitle,
+          subjectSlug: activeLearning?.subjectSlug,
+          subjectName: activeLearning?.subjectName,
+        }}
+      />
     </div>
   );
 }
@@ -906,13 +930,13 @@ function StudentSettingsTab({ user }: { user: StudentUserProps | null | undefine
               <div className="p-4 rounded-2xl bg-muted/40 border border-border/60 space-y-1">
                 <span className="text-xs font-bold text-foreground">Curriculum Framework</span>
                 <p className="text-[11px] text-muted-foreground">
-                  DepEd K-12 MATATAG Standards with 75% Transmutation Scale.
+                  DepEd DO 015 Written-Work &amp; Exam Readiness Estimator (75% benchmark).
                 </p>
               </div>
               <div className="p-4 rounded-2xl bg-muted/40 border border-border/60 space-y-1">
-                <span className="text-xs font-bold text-foreground">Grade Transmutation Formula</span>
+                <span className="text-xs font-bold text-foreground">Written-Work Readiness Scale</span>
                 <p className="text-[11px] text-muted-foreground">
-                  DepEd Order No. 015, s. 2026 Standard (Active).
+                  DepEd Order No. 015, s. 2026 Readiness Equivalent (Active alongside Raw %).
                 </p>
               </div>
             </div>

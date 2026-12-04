@@ -206,8 +206,8 @@ export function getTierEntitlements(
       canAccessAllLessons: true,
       canAccessAllSubjects: true,
       unlimitedAiTutor: false, // 20 daily credits during trial
-      canAccessExamMode: false, // Study Mode only
-      canAccessTranslation: false, // Exclusive to paid passes
+      canAccessExamMode: true, // Full access during active trial
+      canAccessTranslation: true, // Multi-dialect translation unlocked during active trial
       isHardLocked: false,
     };
   }
@@ -232,9 +232,10 @@ export function getTierEntitlements(
 
 export function canAccessExamMode(
   isSubscribed: boolean = false,
-  isAdmin: boolean = false
+  isAdmin: boolean = false,
+  isTrialActive: boolean = false
 ): boolean {
-  return isSubscribed || isAdmin;
+  return isSubscribed || isAdmin || isTrialActive;
 }
 
 export function canAccessLesson(

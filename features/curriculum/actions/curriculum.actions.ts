@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/features/auth/lib/session";
+import { isAdminRole } from "@/features/auth/lib/rbac";
 import { SUBJECT_BY_SLUG } from "../utils/curriculum-data";
 import {
   generateLessonsForSubject,
@@ -18,7 +19,15 @@ import {
   targetedPracticeInputSchema,
 } from "../schemas/curriculum.schema";
 import { selectTargetedPracticeQuestions } from "../utils/quiz-sampler";
+import {
+  getSubjectLessonMelcBundles,
+  getLessonMelcBundle,
+} from "../utils/melcs-registry";
+import { CURRENT_MELC_VERSION } from "../types/melcs.types";
+import { runSingleFlight } from "../utils/single-flight";
+import { acquireTutorSlot } from "../utils/tutor-rate-limiter";
 import { getSubjectScopeDefinition } from "../utils/subject-scope-data";
+import { resolveEffectiveTargetLessons } from "@/features/settings/lib/public-config.server";
 import {
   calculateDepEdTransmutation,
   getDepEdTransmutationRemarks,
@@ -52,47 +61,138 @@ export async function getLessonsAction(subjectSlug: string): Promise<{
       return { success: false, lessons: [], error: `Subject not found for slug: ${subjectSlug}` };
     }
 
-    // 1. Check PostgreSQL cache
+    const resolved = await resolveEffectiveTargetLessons(subjectSlug);
+    const targetLessons = resolved.targetLessons;
+
+    const melcBundles = getSubjectLessonMelcBundles(subjectSlug, targetLessons);
+    const expectedLessonCount = melcBundles.length > 0 ? melcBundles.length : targetLessons;
+    const bundleByNum = new Map(melcBundles.map((b) => [b.lessonNumber, b]));
+
+    const attachBundleMetadata = (lessons: Lesson[]): Lesson[] =>
+      lessons.map((l) => {
+        const b = bundleByNum.get(l.number);
+        if (!b) return l;
+        return {
+          ...l,
+          melcCodes: l.melcCodes?.length ? l.melcCodes : b.melcCodes,
+          melcCompetencies: l.melcCompetencies?.length ? l.melcCompetencies : b.melcCompetencies,
+          contentStandards: l.contentStandards?.length ? l.contentStandards : b.contentStandards,
+          weekRange: l.weekRange || b.weekRange,
+          component: l.component || b.component,
+        };
+      });
+
+    // 1. Check PostgreSQL cache (preserve admin-curated or aligned melcs-v1 outlines)
     const cached = await prisma.cachedLesson.findUnique({
       where: { subjectSlug },
     });
 
-    if (cached && Array.isArray(cached.lessons) && cached.lessons.length > 0) {
-      return { success: true, lessons: cached.lessons as unknown as Lesson[] };
+    const isAlignedOrCurated =
+      cached &&
+      Array.isArray(cached.lessons) &&
+      cached.lessons.length > 0 &&
+      (cached.isAdminCurated === true ||
+        ((cached.melcVersion === CURRENT_MELC_VERSION ||
+          cached.melcVersion === undefined) &&
+          cached.lessons.length === expectedLessonCount));
+
+    if (isAlignedOrCurated && cached) {
+      return {
+        success: true,
+        lessons: attachBundleMetadata(cached.lessons as unknown as Lesson[]),
+      };
     }
 
-    // 2. Generate via Gemini AI with curated MATATAG syllabus fallback
-    let generated: Lesson[];
-    try {
-      generated = await generateLessonsForSubject(subject);
-    } catch (genErr) {
-      console.warn("generateLessonsForSubject failed, falling back to curated MATATAG syllabus:", genErr);
-      const staticScope = getSubjectScopeDefinition(subjectSlug);
-      if (staticScope && Array.isArray(staticScope.lessons) && staticScope.lessons.length > 0) {
-        generated = staticScope.lessons.map((l) => ({
-          number: l.lessonNumber,
-          title: l.title,
-          summary: l.summary,
-          keyConcepts: l.keyConcepts,
-        }));
-      } else {
-        throw genErr;
+    // 2. Coalesce concurrent misses / stale outline generations via single-flight slot
+    const { value: generated, coalesced } = await runSingleFlight(
+      `outline:${subjectSlug}`,
+      async () => {
+        // Post-lock DB re-check handles commits completed right before slot acquisition
+        const rechecked = await prisma.cachedLesson.findUnique({
+          where: { subjectSlug },
+        });
+        const isRecheckedAligned =
+          rechecked &&
+          Array.isArray(rechecked.lessons) &&
+          rechecked.lessons.length > 0 &&
+          (rechecked.isAdminCurated === true ||
+            ((rechecked.melcVersion === CURRENT_MELC_VERSION ||
+              rechecked.melcVersion === undefined) &&
+              rechecked.lessons.length === expectedLessonCount));
+
+        if (isRecheckedAligned && rechecked) {
+          return attachBundleMetadata(rechecked.lessons as unknown as Lesson[]);
+        }
+
+        // Generate via Gemini AI strictly grounded in DepEd MELCs, with deterministic MELCs fallback
+        let outline: Lesson[];
+        try {
+          outline = attachBundleMetadata(
+            await generateLessonsForSubject(subject, melcBundles)
+          );
+        } catch (genErr) {
+          console.warn(
+            "generateLessonsForSubject failed, falling back to deterministic DepEd MELCs syllabus:",
+            genErr
+          );
+          if (melcBundles.length > 0) {
+            outline = melcBundles.map((b) => ({
+              number: b.lessonNumber,
+              title: b.suggestedTitle,
+              summary:
+                b.melcCompetencies.slice(0, 2).join(" • ") ||
+                `Core DepEd MELCs for ${subject.name} (${subject.grade} ${subject.term}).`,
+              keyConcepts:
+                b.melcCodes.length > 0
+                  ? [...b.melcCodes.slice(0, 3), ...(b.component ? [b.component] : [])]
+                  : [b.component || subject.name, subject.grade, subject.term],
+              melcCodes: b.melcCodes,
+              melcCompetencies: b.melcCompetencies,
+              contentStandards: b.contentStandards,
+              weekRange: b.weekRange,
+              component: b.component,
+            }));
+          } else {
+            const staticScope = getSubjectScopeDefinition(subjectSlug);
+            if (staticScope && Array.isArray(staticScope.lessons) && staticScope.lessons.length > 0) {
+              outline = staticScope.lessons.map((l) => ({
+                number: l.lessonNumber,
+                title: l.title,
+                summary: l.summary,
+                keyConcepts: l.keyConcepts,
+              }));
+            } else {
+              throw genErr;
+            }
+          }
+        }
+
+        await prisma.cachedLesson.upsert({
+          where: { subjectSlug },
+          update: {
+            subjectLabel: subject.name,
+            lessons: outline as unknown as object,
+            targetLessons: outline.length,
+            melcVersion: CURRENT_MELC_VERSION,
+            isAdminCurated: false,
+          },
+          create: {
+            subjectSlug,
+            subjectLabel: subject.name,
+            lessons: outline as unknown as object,
+            targetLessons: outline.length,
+            melcVersion: CURRENT_MELC_VERSION,
+            isAdminCurated: false,
+          },
+        });
+
+        return outline;
       }
-    }
+    );
 
-    // 3. Store in PostgreSQL cache
-    await prisma.cachedLesson.upsert({
-      where: { subjectSlug },
-      update: {
-        subjectLabel: subject.name,
-        lessons: generated as unknown as object,
-      },
-      create: {
-        subjectSlug,
-        subjectLabel: subject.name,
-        lessons: generated as unknown as object,
-      },
-    });
+    if (coalesced) {
+      console.info(`[Lessons] Coalesced outline waiter resolved for ${subjectSlug}`);
+    }
 
     return { success: true, lessons: generated };
   } catch (error) {
@@ -157,18 +257,19 @@ export async function ensureSubjectEnrolledAction(subjectSlug: string): Promise<
       console.warn("prisma.adminConfig.findFirst failed in ensureSubjectEnrolledAction, using defaults:", cfgErr);
     }
     const maxTrialSubjects = adminConfig?.maxTrialSubjects ?? FREE_TIER_MAX_TRIAL_SUBJECTS;
+    const trialDays = adminConfig?.trialDurationDays ?? 30;
     const trialStatus = getTrialStatus(
       user?.createdAt,
-      adminConfig?.trialDurationDays ?? 30,
+      trialDays,
       sessionUser.subscription
     );
-    const isAdmin = sessionUser.role === "ADMIN";
+    const isAdmin = isAdminRole(sessionUser.role);
 
     if (!canAccessSubject(enrolledSlugs, subjectSlug, isSubscribed || isAdmin, maxTrialSubjects, trialStatus.isTrialActive, trialStatus.isExpired)) {
       return {
         success: false,
         enrolled: false,
-        error: `Free tier limit reached: Your 30-day free trial has ended or you have reached the maximum allowed trial subjects (${maxTrialSubjects}). Upgrade to HighSchool Tutor Pass to unlock all subjects.`,
+        error: `Free tier limit reached: Your ${trialDays}-day free trial has ended or you have reached the maximum allowed trial subjects (${maxTrialSubjects}). Upgrade to HighSchool Tutor Pass to unlock all subjects.`,
       };
     }
 
@@ -192,10 +293,20 @@ export async function ensureSubjectEnrolledAction(subjectSlug: string): Promise<
   }
 }
 
+function normalizeStemKey(stem: string): string {
+  return stem
+    .toLowerCase()
+    .replace(/^(kumusta|magandang araw|hello|hi|greetings)[\s!,.-]*/i, "")
+    .replace(/^(question|tanong|\d+)[\s.:-]+/i, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
 export async function getQuizAction(
   subjectSlug: string,
   lessonNumber: number,
-  refresh: boolean = false
+  refresh: boolean = false,
+  minRequiredCount: number = 24
 ): Promise<{
   success: boolean;
   questions: QuizQuestion[];
@@ -222,55 +333,188 @@ export async function getQuizAction(
       }
     }
 
-    // 1. Check cached lesson title
+    // 1. Resolve lesson title, summary & official DepEd MELCs bundle
     const lessonsResult = await getLessonsAction(subjectSlug);
     const matchedLesson = lessonsResult.lessons.find((l) => l.number === lessonNumber);
     const lessonTitle = matchedLesson?.title || `Lesson ${lessonNumber}`;
+    const melcBundle = getLessonMelcBundle(
+      subjectSlug,
+      lessonNumber,
+      lessonsResult.lessons.length || 8
+    );
+
+    const targetPoolSize = Math.max(30, minRequiredCount);
 
     // 2. Check cached quiz in DB if not refreshing
-    if (!refresh) {
-      const cached = await prisma.cachedQuiz.findUnique({
+    const cached = !refresh
+      ? await prisma.cachedQuiz.findUnique({
+          where: {
+            subjectSlug_lessonNumber: {
+              subjectSlug,
+              lessonNumber,
+            },
+          },
+        })
+      : null;
+
+    const cachedQuestions =
+      cached && Array.isArray(cached.questions)
+        ? (cached.questions as unknown as QuizQuestion[])
+        : [];
+
+    const isCacheAlignedOrCurated =
+      cached &&
+      cachedQuestions.length > 0 &&
+      (cached.isAdminCurated === true ||
+        cached.melcVersion === CURRENT_MELC_VERSION ||
+        cached.melcVersion === undefined);
+
+    // Return immediately when aligned/curated cache already satisfies minRequiredCount
+    if (isCacheAlignedOrCurated && cached && cachedQuestions.length >= minRequiredCount) {
+      return {
+        success: true,
+        questions: cachedQuestions,
+        lessonTitle: cached.lessonTitle,
+      };
+    }
+
+    // 3. Coalesce concurrent quiz generation or shortfall top-up per subject+lesson
+    const slotKey = `quiz:${subjectSlug}:${lessonNumber}${refresh ? ":refresh" : ""}`;
+    const { value: slotResult, coalesced } = await runSingleFlight(slotKey, async () => {
+      const slotCached = !refresh
+        ? await prisma.cachedQuiz.findUnique({
+            where: {
+              subjectSlug_lessonNumber: {
+                subjectSlug,
+                lessonNumber,
+              },
+            },
+          })
+        : null;
+
+      const slotQuestions =
+        slotCached && Array.isArray(slotCached.questions)
+          ? (slotCached.questions as unknown as QuizQuestion[])
+          : [];
+
+      const isSlotAligned =
+        slotCached &&
+        slotQuestions.length > 0 &&
+        (slotCached.isAdminCurated === true ||
+          slotCached.melcVersion === CURRENT_MELC_VERSION ||
+          slotCached.melcVersion === undefined);
+
+      if (isSlotAligned && slotCached && slotQuestions.length >= minRequiredCount) {
+        return {
+          questions: slotQuestions,
+          lessonTitle: slotCached.lessonTitle,
+        };
+      }
+
+      // Auto top-up when cache is aligned or admin-curated but smaller than minRequiredCount
+      if (isSlotAligned && slotCached && slotQuestions.length < minRequiredCount) {
+        try {
+          const shortfall = targetPoolSize - slotQuestions.length;
+          const existingStems = slotQuestions.map((q) => q.question);
+          const topUp = await generateQuizForLesson(
+            subject,
+            lessonNumber,
+            slotCached.lessonTitle || lessonTitle,
+            {
+              melcBundle,
+              targetCount: Math.max(1, shortfall),
+              existingQuestionStems: existingStems,
+              lessonSummary: matchedLesson?.summary,
+            }
+          );
+
+          const seen = new Set(existingStems.map((s) => normalizeStemKey(s)));
+          const merged = [...slotQuestions];
+          for (const q of topUp) {
+            const norm = normalizeStemKey(q.question);
+            if (norm && !seen.has(norm)) {
+              seen.add(norm);
+              merged.push(q);
+            }
+          }
+
+          await prisma.cachedQuiz.upsert({
+            where: {
+              subjectSlug_lessonNumber: {
+                subjectSlug,
+                lessonNumber,
+              },
+            },
+            update: {
+              lessonTitle: slotCached.lessonTitle || lessonTitle,
+              questions: merged as unknown as object,
+              melcVersion: slotCached.isAdminCurated ? slotCached.melcVersion : CURRENT_MELC_VERSION,
+            },
+            create: {
+              subjectSlug,
+              lessonNumber,
+              lessonTitle: slotCached.lessonTitle || lessonTitle,
+              questions: merged as unknown as object,
+              melcVersion: CURRENT_MELC_VERSION,
+              isAdminCurated: false,
+            },
+          });
+
+          return {
+            questions: merged,
+            lessonTitle: slotCached.lessonTitle || lessonTitle,
+          };
+        } catch (topUpErr) {
+          console.warn("getQuizAction top-up failed; returning existing cached questions:", topUpErr);
+          return {
+            questions: slotQuestions,
+            lessonTitle: slotCached.lessonTitle || lessonTitle,
+          };
+        }
+      }
+
+      // Fresh MELCs-aligned generation (uncached, refresh requested, or uncurated legacy cache)
+      const questions = await generateQuizForLesson(subject, lessonNumber, lessonTitle, {
+        melcBundle,
+        targetCount: targetPoolSize,
+        lessonSummary: matchedLesson?.summary,
+      });
+
+      await prisma.cachedQuiz.upsert({
         where: {
           subjectSlug_lessonNumber: {
             subjectSlug,
             lessonNumber,
           },
         },
-      });
-
-      if (cached && Array.isArray(cached.questions) && cached.questions.length > 0) {
-        return {
-          success: true,
-          questions: cached.questions as unknown as QuizQuestion[],
-          lessonTitle: cached.lessonTitle,
-        };
-      }
-    }
-
-    // 3. Generate via Gemini AI
-    const questions = await generateQuizForLesson(subject, lessonNumber, lessonTitle);
-
-    // 4. Save to PostgreSQL cache
-    await prisma.cachedQuiz.upsert({
-      where: {
-        subjectSlug_lessonNumber: {
+        update: {
+          lessonTitle,
+          questions: questions as unknown as object,
+          melcVersion: CURRENT_MELC_VERSION,
+          isAdminCurated: false,
+        },
+        create: {
           subjectSlug,
           lessonNumber,
+          lessonTitle,
+          questions: questions as unknown as object,
+          melcVersion: CURRENT_MELC_VERSION,
+          isAdminCurated: false,
         },
-      },
-      update: {
-        lessonTitle,
-        questions: questions as unknown as object,
-      },
-      create: {
-        subjectSlug,
-        lessonNumber,
-        lessonTitle,
-        questions: questions as unknown as object,
-      },
+      });
+
+      return { questions, lessonTitle };
     });
 
-    return { success: true, questions, lessonTitle };
+    if (coalesced) {
+      console.info(`[Quiz] Coalesced waiter resolved for ${subjectSlug} L${lessonNumber}`);
+    }
+
+    return {
+      success: true,
+      questions: slotResult.questions,
+      lessonTitle: slotResult.lessonTitle,
+    };
   } catch (error) {
     console.error("getQuizAction error:", error);
     return {
@@ -286,6 +530,8 @@ export async function askTutorAction(rawInput: unknown): Promise<{
   success: boolean;
   reply?: string;
   error?: string;
+  rateLimited?: boolean;
+  retryAfterSeconds?: number;
   creditsRemaining?: number;
   isUnlimited?: boolean;
 }> {
@@ -294,7 +540,7 @@ export async function askTutorAction(rawInput: unknown): Promise<{
     const sessionUser = await getCurrentUser();
 
     // Enforce 30-Day Trial Hard Gate for AI Tutoring
-    if (sessionUser?.id && sessionUser.role !== "ADMIN") {
+    if (sessionUser?.id && !isAdminRole(sessionUser.role)) {
       const activeSub = await prisma.subscription.findFirst({
         where: {
           userId: sessionUser.id,
@@ -310,7 +556,6 @@ export async function askTutorAction(rawInput: unknown): Promise<{
         };
       }
     }
-    
 
     // Educational content and jailbreak moderation check
     const validation = validateEducationalQuery(input.message);
@@ -321,43 +566,80 @@ export async function askTutorAction(rawInput: unknown): Promise<{
       };
     }
 
-    // Check daily AI credits
-    const creditCheck = await checkAndConsumeAiCredit(sessionUser?.id, "ai_tutor");
-    if (!creditCheck.allowed) {
+    // Per-student concurrency & sliding-window burst limit BEFORE deducting AI credits
+    const slotDecision = acquireTutorSlot({
+      key: sessionUser?.id ?? `anon:${input.subjectSlug}`,
+      isAdmin: isAdminRole(sessionUser?.role),
+    });
+    if (!slotDecision.allowed) {
+      console.warn(
+        `[AITutor] Rate-limited turn (reason=${slotDecision.reason}, retryAfter=${slotDecision.retryAfterSeconds}s)`
+      );
       return {
         success: false,
-        error: creditCheck.error,
-        creditsRemaining: 0,
-        isUnlimited: false,
+        rateLimited: true,
+        retryAfterSeconds: slotDecision.retryAfterSeconds,
+        error:
+          slotDecision.reason === "CONCURRENT_IN_FLIGHT"
+            ? "Please wait for your previous tutor question to finish before sending another."
+            : `You are sending messages too quickly. Please wait ${slotDecision.retryAfterSeconds ?? 5}s before asking again.`,
       };
     }
 
-    const subject = SUBJECT_BY_SLUG.get(input.subjectSlug);
-    const subjectName = subject?.name || input.subjectSlug;
-    const sanitizedMessage = sanitizeStudentInput(input.message, 500);
+    try {
+      // Check daily AI credits
+      const creditCheck = await checkAndConsumeAiCredit(sessionUser?.id, "ai_tutor");
+      if (!creditCheck.allowed) {
+        return {
+          success: false,
+          error: creditCheck.error,
+          creditsRemaining: 0,
+          isUnlimited: false,
+        };
+      }
 
-    const reply = await generateTutorReply({
-      subjectName,
-      lessonTitle: input.lessonTitle,
-      question: input.question,
-      options: input.options,
-      answer: input.answer,
-      explanation: input.explanation,
-      language: input.language,
-      history: input.history,
-      message: sanitizedMessage,
-      persona: input.persona,
-      questionIndex: input.questionIndex,
-      totalQuestions: input.totalQuestions,
-      userSelectedAnswer: input.userSelectedAnswer,
-    });
+      const subject = SUBJECT_BY_SLUG.get(input.subjectSlug);
+      const subjectName = subject?.name || input.subjectSlug;
+      const sanitizedMessage = sanitizeStudentInput(input.message, 500);
 
-    return {
-      success: true,
-      reply,
-      creditsRemaining: creditCheck.remaining,
-      isUnlimited: creditCheck.isUnlimited,
-    };
+      // Resolve official DepEd MELCs context for the active lesson
+      const subjectBundles = getSubjectLessonMelcBundles(input.subjectSlug);
+      const activeMelcBundle =
+        (input.lessonNumber ? getLessonMelcBundle(input.subjectSlug, input.lessonNumber) : null) ??
+        subjectBundles.find(
+          (b) => b.suggestedTitle.toLowerCase() === input.lessonTitle.toLowerCase()
+        ) ??
+        subjectBundles[0] ??
+        null;
+
+      const reply = await generateTutorReply({
+        subjectName,
+        lessonTitle: input.lessonTitle,
+        question: input.question,
+        options: input.options,
+        answer: input.answer,
+        explanation: input.explanation,
+        language: input.language,
+        history: input.history,
+        message: sanitizedMessage,
+        persona: input.persona,
+        questionIndex: input.questionIndex,
+        totalQuestions: input.totalQuestions,
+        userSelectedAnswer: input.userSelectedAnswer,
+        melcCodes: activeMelcBundle?.melcCodes,
+        melcCompetencies: activeMelcBundle?.melcCompetencies,
+        tier: "interactive",
+      });
+
+      return {
+        success: true,
+        reply,
+        creditsRemaining: creditCheck.remaining,
+        isUnlimited: creditCheck.isUnlimited,
+      };
+    } finally {
+      slotDecision.release();
+    }
   } catch (error) {
     console.error("askTutorAction error:", error);
     let errorMessage = "Tutor reply failed";
@@ -424,11 +706,24 @@ export async function batchTranslateAction(rawInput: unknown): Promise<{
           })
         : null;
 
-      if (!activeSub) {
+      const adminConfig = prisma.adminConfig?.findFirst
+        ? await prisma.adminConfig
+            .findFirst({ select: { trialDurationDays: true } })
+            .catch(() => null)
+        : null;
+      const liveTrialDays = adminConfig?.trialDurationDays ?? 30;
+      const trialStatus = getTrialStatus(
+        sessionUser?.createdAt,
+        liveTrialDays,
+        sessionUser?.subscription
+      );
+      const hasAdminAccess = isAdminRole(sessionUser?.role);
+
+      if (!activeSub && !trialStatus.isTrialActive && !hasAdminAccess) {
         return {
           success: false,
           error:
-            "DIALECT_PREMIUM_REQUIRED: Regional mother-tongue dialects (Cebuano, Ilocano, Hiligaynon, etc.) require an active HighSchool Tutor pass. Free tier includes English and Taglish.",
+            "DIALECT_PREMIUM_REQUIRED: Regional mother-tongue dialects (Cebuano, Ilocano, Hiligaynon, etc.) require an active HighSchool Tutor pass or active free trial.",
         };
       }
     }

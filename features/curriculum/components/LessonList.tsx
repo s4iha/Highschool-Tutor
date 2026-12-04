@@ -9,7 +9,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Play,
-  Sparkles,
+  Wand2,
   RefreshCw,
   Trophy,
   Lock,
@@ -23,6 +23,7 @@ import type { Subject, Lesson } from "../types/curriculum.types";
 import { getLessonsAction, getSubjectProgressAction } from "../actions/curriculum.actions";
 import { canAccessLesson, getTrialStatus } from "../utils/tier-guardrails";
 import { useUser } from "@/features/auth/hooks/useUser";
+import { isAdminRole } from "@/features/auth/lib/rbac";
 import { usePublicConfigQuery } from "@/features/settings";
 import { useUpgradeModalStore } from "@/shared/hooks/useUpgradeModalStore";
 import { cn } from "@/lib/utils";
@@ -70,7 +71,7 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
   const { openUpgradeModal } = useUpgradeModalStore();
   const { user } = useUser();
   const effectiveIsSubscribed = React.useMemo(() => {
-    return isSubscribed || user?.role === "ADMIN" || user?.subscription?.status === "ACTIVE";
+    return isSubscribed || isAdminRole(user?.role) || user?.subscription?.status === "ACTIVE";
   }, [isSubscribed, user?.role, user?.subscription?.status]);
 
   React.useEffect(() => {
@@ -87,6 +88,8 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
   const maxFreeLessons = config?.maxFreeLessons ?? 3;
   const trialDurationDays = config?.trialDurationDays ?? 30;
   const targetLessonsPerSubject = config?.targetLessonsPerSubject ?? 8;
+  const examModeQuestionCount = config?.examModeQuestionCount ?? 30;
+  const examModeTimeLimitMinutes = config?.examModeTimeLimitMinutes ?? 60;
 
   const trialStatus = React.useMemo(() => {
     return getTrialStatus(user?.createdAt, trialDurationDays, user?.subscription);
@@ -361,7 +364,7 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
               No lessons loaded yet for this subject.
             </p>
             <Button onClick={handleRefresh} size="sm" className="mt-4 gap-2 rounded-xl">
-              <Sparkles className="size-4" />
+              <Wand2 className="size-4" />
               <span>Generate Curriculum Outline</span>
             </Button>
           </Card>
@@ -448,15 +451,17 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
                   </CardHeader>
 
                   <CardContent className="flex flex-col gap-3 pt-0 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex flex-wrap gap-1.5">
-                      {lesson.keyConcepts.map((concept, idx) => (
-                        <span
-                          key={idx}
-                          className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-                        >
-                          {concept}
-                        </span>
-                      ))}
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex flex-wrap gap-1.5">
+                        {lesson.keyConcepts.map((concept, idx) => (
+                          <span
+                            key={idx}
+                            className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                          >
+                            {concept}
+                          </span>
+                        ))}
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border/40 w-full sm:w-auto justify-end">
@@ -530,12 +535,17 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
               </DialogDescription>
             </DialogHeader>
 
-            {/* Question Count Selection */}
+            {/* Study Mode Question Count Selection */}
             <div className="space-y-2.5 pt-2">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-foreground">
-                  1. Number of Questions
-                </label>
+                <div>
+                  <label className="text-xs font-bold text-foreground block">
+                    1. Study Mode Question Count
+                  </label>
+                  <span className="text-[10px] text-muted-foreground">
+                    Applies to Study Mode only (Exam Mode is fixed by Admin)
+                  </span>
+                </div>
                 <span className="text-[11px] text-muted-foreground flex items-center gap-1 font-medium">
                   <Clock className="size-3 text-primary" />
                   Est. {Math.max(1, Math.round(selectedCount * 1.5))} mins
@@ -585,7 +595,7 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20">
-                        <Sparkles className="size-4" />
+                        <BookOpen className="size-4" />
                       </div>
                       <Badge variant="secondary" className="text-[10px] bg-primary/10 text-primary">
                         Untimed &amp; Guided
@@ -602,7 +612,7 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
                       href={`/curriculum/${subject.slug}/quiz/${selectedLessonForMode.number}?mode=study&count=${selectedCount}`}
                       onClick={() => setSelectedLessonForMode(null)}
                     >
-                      <Sparkles className="size-3.5" />
+                      <Play className="size-3.5" />
                       <span>Start Study Mode</span>
                     </Link>
                   </Button>
@@ -619,6 +629,10 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
                         <Badge variant="secondary" className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
                           Exam Mode (Graded)
                         </Badge>
+                      ) : isTrialActive ? (
+                        <Badge variant="secondary" className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                          Unlocked in Trial
+                        </Badge>
                       ) : (
                         <Badge variant="outline" className="text-[10px] border-amber-500/40 text-amber-600 dark:text-amber-400 bg-amber-500/10 gap-1 font-semibold">
                           <Lock className="size-2.5" />
@@ -630,16 +644,29 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
                     <p className="text-[11px] text-muted-foreground leading-relaxed">
                       Formal simulation with score recording &amp; DO 015 s. 2026 grade transmutation.
                     </p>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <Badge variant="outline" className="text-[10px] font-mono gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                        <Lock className="size-2.5" />
+                        Fixed {examModeQuestionCount} Items
+                      </Badge>
+                      <Badge variant="outline" className="text-[10px] font-mono gap-1 border-border/60 text-muted-foreground">
+                        <Clock className="size-2.5" />
+                        {examModeTimeLimitMinutes > 0 ? `${examModeTimeLimitMinutes} mins` : "Untimed"}
+                      </Badge>
+                      <span className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Set by Admin
+                      </span>
+                    </div>
                   </div>
 
-                  {effectiveIsSubscribed ? (
+                  {effectiveIsSubscribed || isTrialActive ? (
                     <Button asChild size="sm" className="w-full rounded-xl text-xs font-bold gap-1.5 shadow-xs cursor-pointer">
                       <Link
-                        href={`/curriculum/${subject.slug}/quiz/${selectedLessonForMode.number}?mode=exam&count=${selectedCount}`}
+                        href={`/curriculum/${subject.slug}/quiz/${selectedLessonForMode.number}?mode=exam`}
                         onClick={() => setSelectedLessonForMode(null)}
                       >
                         <Play className="size-3.5 fill-current" />
-                        <span>Start Exam Mode</span>
+                        <span>Start Exam Mode ({examModeQuestionCount} Items)</span>
                       </Link>
                     </Button>
                   ) : (
@@ -672,8 +699,12 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
           onClose={() => setSelectedLessonForReading(null)}
           subjectSlug={subject.slug}
           subjectName={subject.name}
+          subjectGrade={subject.grade}
+          subjectTerm={subject.term}
           lessonNumber={selectedLessonForReading.number}
           lessonTitle={selectedLessonForReading.title}
+          melcCodes={selectedLessonForReading.melcCodes}
+          melcCompetencies={selectedLessonForReading.melcCompetencies}
           onStartQuiz={() => {
             const l = selectedLessonForReading;
             setSelectedLessonForReading(null);
@@ -684,7 +715,15 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
 
       {/* Pre-configured AI Study Prompts Help Modal & Floating Action Button */}
       <AiPromptsHelpModal />
-      <AiPromptsFab topic={subject.name} />
+      <AiPromptsFab
+        payload={{
+          topic: subject.name,
+          subjectSlug: subject.slug,
+          subjectName: subject.name,
+          grade: subject.grade,
+          term: subject.term,
+        }}
+      />
     </div>
   );
 }

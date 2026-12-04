@@ -10,6 +10,12 @@ import {
   Palette,
   Trophy,
 } from "lucide-react";
+import {
+  CANONICAL_SUBJECTS,
+  JHS_SUBJECTS,
+  buildJhsSlug,
+} from "@/features/curriculum/utils/curriculum-data";
+import { getMelcsForSubject } from "@/features/curriculum/utils/melcs-registry";
 
 export interface TrackData {
   id: string;
@@ -42,13 +48,13 @@ export const TRACKS_DATA: Record<string, TrackData> = {
     badge: "Grades 7 to 10 Curriculum",
     headline: "Foundational K-12 Mastery with DepEd MATATAG Competencies",
     overview:
-      "The Junior High School Core curriculum strengthens critical thinking, literacy, scientific inquiry, and civic awareness across Grades 7 through 10. Every subject is aligned with the latest DepEd MATATAG standards, providing 12 sequential lesson modules and 24 practice tests with Socratic AI explanations.",
+      "The Junior High School Core curriculum strengthens critical thinking, literacy, scientific inquiry, and civic awareness across Grades 7 through 10. Every subject is grounded in official DepEd Most Essential Learning Competencies (MELCs), structured into modular lessons and adaptive practice quizzes with Socratic AI explanations.",
     grades: "Grades 7, 8, 9, and 10",
     icon: BookOpenCheck,
     color: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20",
     accent: "text-blue-600 dark:text-blue-400",
     pill: "bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300",
-    subjectsCount: "8 Core (32 Offerings)",
+    subjectsCount: "8 Core (128 Quarter Offerings)",
     learningGoals: [
       "Master essential mathematical operations, linear equations, geometry, and introductory statistics.",
       "Develop scientific inquiry skills in living things, matter, earth and space, and forces and motion.",
@@ -418,7 +424,7 @@ export const TRACKS_DATA: Record<string, TrackData> = {
       "Socratic cross-examination for philosophy and ethics discussions",
       "Interactive formula walk-throughs for statistics and probability z-scores and t-tests",
       "Bilingual Filipino/English literary and rhetoric tutoring",
-      "Custom practice tests with DepEd DO 015 s. 2026 grade transmutation",
+      "Practice quizzes with DepEd DO 015 s. 2026 Written-Work readiness benchmarking",
     ],
   },
   "gas-strand": {
@@ -494,7 +500,7 @@ export const TRACKS_DATA: Record<string, TrackData> = {
     aiTutorCapabilities: [
       "Cross-disciplinary Socratic tutoring synthesizing science, social science, and economics",
       "Research methodology and thesis writing guidance for Practical Research 1 & 2",
-      "DepEd DO 015 s. 2026 grade transmutation drills and feedback",
+      "DepEd DO 015 s. 2026 Written-Work readiness drills and feedback",
       "Bilingual instruction in Taglish and English with Socratic step-by-step reasoning",
     ],
   },
@@ -574,7 +580,7 @@ export const TRACKS_DATA: Record<string, TrackData> = {
       "Step-by-step diagnostic and troubleshooting walk-throughs for technical hardware and wiring",
       "Interactive Socratic drills on safety standards, measurements, and unit conversions",
       "Recipe scaling, food cost percentages, and financial formula calculations",
-      "DepEd DO 015 s. 2026 grade transmutation drills in 10 Philippine dialects",
+      "DepEd DO 015 s. 2026 Written-Work readiness drills in 10 Philippine dialects",
     ],
   },
   "arts-design-track": {
@@ -651,7 +657,7 @@ export const TRACKS_DATA: Record<string, TrackData> = {
       "Socratic critique of artistic compositions, design theory, and color harmony principles",
       "Contextual analysis of Philippine indigenous motifs, artistic history, and cultural symbolism",
       "Guidance on exhibition proposal development, artist statements, and portfolio staging",
-      "DepEd DO 015 s. 2026 rubric-aligned assessment and creative performance feedback",
+      "DepEd DO 015 s. 2026 Written-Work readiness feedback for arts & humanities quizzes",
     ],
   },
   "sports-track": {
@@ -728,7 +734,96 @@ export const TRACKS_DATA: Record<string, TrackData> = {
       "Step-by-step biomechanical movement analysis and injury prevention protocols",
       "Interactive Socratic drills on tournament bracketing, official rules, and referee signal interpretation",
       "Custom workout and conditioning schedule design based on exercise physiology principles",
-      "DepEd DO 015 s. 2026 athletic performance grading and rubric self-assessments",
+      "DepEd DO 015 s. 2026 Written-Work & Exam readiness self-assessments",
     ],
   },
 };
+
+export interface TrackCanonicalSubjectItem {
+  slug: string;
+  code: string;
+  title: string;
+  grade: string;
+  term: string;
+  melcCount: number;
+  modules: number;
+  description: string;
+}
+
+const TRACK_ID_TO_SHS_TRACK: Record<string, string> = {
+  "shs-core": "Core",
+  "stem-strand": "STEM",
+  "abm-strand": "ABM",
+  "humss-strand": "HUMSS",
+  "gas-strand": "GAS",
+  "arts-design-track": "Arts & Design",
+  "sports-track": "Sports",
+  "tvl-track": "TVL",
+};
+
+/**
+ * Returns ALL canonical subjects for a DepEd track enriched with official DepEd MELCs counts
+ * and live lesson counts (respecting per-subject overrides when supplied).
+ */
+export function getTrackCanonicalSubjects(
+  trackId: string,
+  targetLessons = 8,
+  overrides: Record<string, number> = {}
+): TrackCanonicalSubjectItem[] {
+  if (trackId === "junior-high-core") {
+    return JHS_SUBJECTS.map(([abbr, name]) => {
+      const defaultSlug = buildJhsSlug(abbr, "Grade 7", "Quarter 1");
+      let totalMelcs = 0;
+      for (const grade of ["Grade 7", "Grade 8", "Grade 9", "Grade 10"] as const) {
+        for (const term of ["Quarter 1", "Quarter 2", "Quarter 3", "Quarter 4"] as const) {
+          totalMelcs += getMelcsForSubject(buildJhsSlug(abbr, grade, term)).length;
+        }
+      }
+      const existing = TRACKS_DATA["junior-high-core"]?.featuredSubjects.find(
+        (f) => f.slug === defaultSlug
+      );
+      return {
+        slug: defaultSlug,
+        code: `JHS-${abbr}`,
+        title: `${name} (Grades 7–10)`,
+        grade: "Grades 7–10",
+        term: "Quarters 1–4",
+        melcCount: totalMelcs,
+        modules: overrides[defaultSlug] ?? targetLessons,
+        description:
+          existing?.description ||
+          `${name} across Grades 7–10 covering ${totalMelcs} official competencies.`,
+      };
+    });
+  }
+
+  const shsTrackName = TRACK_ID_TO_SHS_TRACK[trackId];
+  if (!shsTrackName) return [];
+
+  const trackSubjects = CANONICAL_SUBJECTS.filter(
+    (s) => s.level === "Senior High School" && s.track === shsTrackName
+  );
+  const existingFeatured = TRACKS_DATA[trackId]?.featuredSubjects ?? [];
+
+  return trackSubjects.map((s) => {
+    const melcs = getMelcsForSubject(s.slug);
+    const match = existingFeatured.find(
+      (f) => f.slug === s.slug || f.title.toLowerCase() === s.name.toLowerCase()
+    );
+    const topCompetency = melcs[0]?.competency;
+    return {
+      slug: s.slug,
+      code: s.code,
+      title: s.name,
+      grade: s.grade,
+      term: s.term,
+      melcCount: melcs.length,
+      modules: overrides[s.slug] ?? targetLessons,
+      description:
+        match?.description ||
+        (topCompetency
+          ? topCompetency
+          : `${s.name} (${s.grade} • ${s.term})`),
+    };
+  });
+}

@@ -41,6 +41,8 @@ export function AdminSettingsPage() {
       targetLessonsPerSubject: 8,
       trialDurationDays: 30,
       availableQuestionCounts: "5, 10, 15, 20",
+      examModeQuestionCount: 30,
+      examModeTimeLimitMinutes: 60,
       gcashReceiverNumber: "0917-888-4321",
       gcashAccountName: "HIGHSCHOOL TUTOR PH",
       mayaReceiverNumber: "0918-999-8765",
@@ -296,6 +298,71 @@ export function AdminSettingsPage() {
                     <p className="text-[11px] text-muted-foreground">
                       Comma-separated list of question counts available to students (e.g. 5, 10, 15, 20). 10+ questions count toward Lesson Mastery.
                     </p>
+                  </div>
+                </div>
+
+                {/* Exam Mode Configuration (Locked for Students) */}
+                <div className="pt-4 mt-2 border-t border-border/50 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                        Exam Mode Configuration (Admin-Locked)
+                      </h4>
+                      <p className="text-[11px] text-muted-foreground">
+                        Applies globally to all graded Exam Mode sessions. Students cannot override item counts or duration.
+                      </p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                      Super Admin Locked
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-foreground">
+                        Exam Mode Item Count (Locked for Students)
+                      </label>
+                      <Input
+                        type="number"
+                        min={10}
+                        max={100}
+                        value={currentSettings.examModeQuestionCount ?? 30}
+                        onChange={(e) => {
+                          const val = parseInt(e.target.value, 10);
+                          setFormData((prev) => ({
+                            ...prev,
+                            examModeQuestionCount: isNaN(val) ? 30 : val,
+                          }));
+                        }}
+                        className="rounded-xl text-sm"
+                      />
+                      <p className="text-[11px] text-muted-foreground">
+                        Default 30 items (valid range: 10–100). Smaller quiz pools auto-top-up on launch.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-foreground">
+                        Exam Mode Time Limit (Minutes, 0 = Untimed)
+                      </label>
+                      <Input
+                        type="number"
+                        min={0}
+                        max={240}
+                        value={currentSettings.examModeTimeLimitMinutes ?? 60}
+                        onChange={(e) => {
+                          const val = parseInt(e.target.value, 10);
+                          setFormData((prev) => ({
+                            ...prev,
+                            examModeTimeLimitMinutes: isNaN(val) ? 60 : val,
+                          }));
+                        }}
+                        className="rounded-xl text-sm"
+                      />
+                      <p className="text-[11px] text-muted-foreground">
+                        Default 60 mins (valid range: 0–240). Set 0 for untimed; timed exams auto-submit at 00:00.
+                      </p>
+                    </div>
                   </div>
                 </div>
               </CardContent>

@@ -93,5 +93,5 @@ The agent **MUST** strictly implement all features using the approved tech stack
 
 ### 4. Quality Assurance & Verification
 
-- **Verification**: Run `compile_applet` / `lint_applet` before declaring work complete.
-- **Zero Mock Code**: Use real data pipelines and Prisma ORM schemas.
+- **3-Tier TDD Pyramid Mandatory**: Every non-trivial feature MUST include and pass Unit (`npm run test:unit`), Integration (`npm run test:integration`), and Browser E2E (`npm run test:e2e`) tests alongside `npm run lint`, `npx tsc --noEmit`, and `npm run build` before declaring work complete.
+- **Zero Mock Code**: Use real data pipelines and Prisma ORM schemas (`npx prisma migrate deploy` tracked migrations).

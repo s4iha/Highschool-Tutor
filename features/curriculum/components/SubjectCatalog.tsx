@@ -5,7 +5,7 @@ import Link from "next/link";
 import {
   Search,
   BookOpen,
-  Sparkles,
+  BookOpenCheck,
   GraduationCap,
   School,
   ChevronRight,
@@ -404,7 +404,7 @@ export function SubjectCatalog() {
       <div className="relative overflow-hidden rounded-3xl border border-border/40 bg-gradient-to-b from-primary/10 via-background to-background p-8 sm:p-10 shadow-xs">
         <div className="relative z-10 max-w-3xl space-y-3">
           <div className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-            <Sparkles className="size-3.5" />
+            <BookOpenCheck className="size-3.5" />
             DepEd K-12 &amp; MATATAG Curriculum AI Tutor
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl lg:text-5xl text-foreground font-heading">

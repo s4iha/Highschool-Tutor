@@ -38,11 +38,16 @@ async function handleTrialReminders(req: NextRequest) {
 
     const now = Date.now();
     const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+    const config = await prisma.adminConfig.findFirst({
+      orderBy: { updatedAt: "desc" },
+      select: { trialDurationDays: true },
+    });
+    const trialDurationDays = Math.max(8, config?.trialDurationDays ?? 30);
+    const reminderOffsetDays = trialDurationDays - 7;
 
-    // Day 23 window: users registered between 23 and 24 days ago
-    // Meaning they have between 6.0 and 7.0 days remaining of their 30-day trial
-    const day23Start = new Date(now - 24 * ONE_DAY_MS);
-    const day23End = new Date(now - 23 * ONE_DAY_MS);
+    // 7-day pre-expiry window based on configured trialDurationDays
+    const day23Start = new Date(now - (reminderOffsetDays + 1) * ONE_DAY_MS);
+    const day23End = new Date(now - reminderOffsetDays * ONE_DAY_MS);
 
     // Fetch candidate students who registered in the Day 23 window
     const candidateUsers = await prisma.user.findMany({
@@ -102,6 +107,7 @@ async function handleTrialReminders(req: NextRequest) {
           recipientEmail: candidate.email,
           recipientName: candidate.name || undefined,
           daysRemaining: 7,
+          trialDurationDays,
           upgradeUrl: `${process.env.BETTER_AUTH_URL || "https://highschooltutor.ph"}/pricing`,
         });
 

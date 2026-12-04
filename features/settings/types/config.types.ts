@@ -6,6 +6,8 @@ export interface PublicConfig {
   targetLessonsPerSubject: number;
   trialDurationDays: number;
   availableQuestionCounts: string;
+  examModeQuestionCount: number;
+  examModeTimeLimitMinutes: number;
   gcashReceiverNumber: string;
   gcashAccountName: string;
   mayaReceiverNumber: string;
@@ -22,6 +24,8 @@ export const DEFAULT_PUBLIC_CONFIG: PublicConfig = {
   targetLessonsPerSubject: 8,
   trialDurationDays: 30,
   availableQuestionCounts: "5, 10, 15, 20",
+  examModeQuestionCount: 30,
+  examModeTimeLimitMinutes: 60,
   gcashReceiverNumber: "0917-888-4321",
   gcashAccountName: "HIGHSCHOOL TUTOR PH",
   mayaReceiverNumber: "0918-999-8765",

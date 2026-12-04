@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/features/auth/lib/session";
+import { isAdminRole } from "@/features/auth/lib/rbac";
 import { SUBJECT_BY_SLUG } from "@/features/curriculum/utils/curriculum-data";
 import { LessonList } from "@/features/curriculum/components/LessonList";
 import { CurriculumGuard } from "@/features/curriculum/components/CurriculumGuard";
@@ -34,7 +35,7 @@ export default async function SubjectLessonsPage({ params }: SubjectPageProps) {
   }
 
   const sessionUser = await getCurrentUser();
-  const isAdmin = sessionUser?.role === "ADMIN";
+  const isAdmin = isAdminRole(sessionUser?.role);
   let isSubscribed = isAdmin;
   if (!isSubscribed && sessionUser?.id) {
     const activeSub = await prisma.subscription.findFirst({

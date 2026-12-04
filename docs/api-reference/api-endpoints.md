@@ -27,11 +27,11 @@ Retrieves aggregated platform KPI metrics and student activity summary.
   }
   ```
 
-### 1.2 `GET /api/v1/admin/students`
+### 1.2 `GET /api/v1/admin/students`, `PATCH /api/v1/admin/students` & `POST /api/v1/admin/students/enroll`
 
-Fetches paginated student subscriber records with optional search and status filters.
+Fetches paginated student subscriber records, updates subscription status, or creates manual enrollments (`requireSuperAdmin()` — `SUPER_ADMIN` only; returns `403` for regular `ADMIN`).
 
-- **Query Parameters**:
+- **Query Parameters (`GET`)**:
   - `page` (number, default: 1)
   - `limit` (number, default: 10)
   - `search` (string, student name or email)
@@ -87,32 +87,85 @@ Updates a student's subscription status.
 
 ### 1.4 `GET /api/v1/admin/settings` & `PATCH /api/v1/admin/settings`
 
-Reads or updates SaaS pricing and free tier guardrail limits.
+Reads and updates (`requireSuperAdmin()` — `SUPER_ADMIN` only on both `GET` and `PATCH`) SaaS pricing, free-tier guardrail limits, trial duration, and global Exam Mode settings. Triggers path revalidation for `/`, `/tracks`, `/subjects`, and `/terms`.
 
 - **Payload (PATCH)**:
   ```json
   {
     "monthlyPricePhp": 299,
-    "annualPricePhp": 2499,
+    "annualPricePhp": 2999,
     "maxTrialSubjects": 3,
     "maxFreeLessons": 3,
+    "targetLessonsPerSubject": 8,
+    "trialDurationDays": 30,
+    "availableQuestionCounts": "5, 10, 15, 20",
+    "examModeQuestionCount": 30,
+    "examModeTimeLimitMinutes": 60,
     "gcashReceiverNumber": "0917-888-4321",
     "mayaReceiverNumber": "0918-999-8765"
   }
   ```
 
+### 1.5 `GET /api/v1/config`
+
+Dynamic public configuration endpoint (`export const dynamic = "force-dynamic"`, `Cache-Control: no-store`) exposing non-sensitive pricing (`monthlyPricePhp`, `annualPricePhp`), trial guardrails (`trialDurationDays`, `maxTrialSubjects`, `maxFreeLessons`), `targetLessonsPerSubject`, `availableQuestionCounts`, `examModeQuestionCount`, and `examModeTimeLimitMinutes` to landing and student UIs so changes take effect immediately.
+
+### 1.6 `GET / PATCH / DELETE /api/v1/admin/quiz-config/[slug]/[lesson]`
+
+Reads, updates, or clears the cached quiz bank for a specific subject lesson (`requireAdmin()` — `ADMIN` and `SUPER_ADMIN`).
+
+- `GET` returns `questions`, `melcVersion`, `isAdminCurated`, `createdAt`, and `updatedAt`.
+- `PATCH` persists admin-curated quiz items and sets `isAdminCurated: true` so batch/auto MELCs regeneration will not silently overwrite manual edits.
+
+### 1.7 `GET / PATCH /api/v1/admin/quiz-config/settings`
+
+Reads or updates quiz-scoped delivery knobs (`availableQuestionCounts`, `examModeQuestionCount`, `examModeTimeLimitMinutes`) directly from the Quiz Config workspace (`requireAdmin()` — `ADMIN` and `SUPER_ADMIN`). Updates sync directly into `AdminConfig` without exposing pricing or payment controls.
+
+### 1.8 `GET / PATCH / DELETE /api/v1/admin/lesson-config`
+
+Manages global default `targetLessonsPerSubject` and per-subject overrides (`SubjectLessonOverride`, bounds `1..30`) (`requireAdmin()` — `ADMIN` and `SUPER_ADMIN`).
+
+- `GET ?subjectSlug=<slug>` returns `{ globalTargetLessons, effectiveTargetLessons, overrideTargetLessons, isOverride }`.
+- `PATCH` with `{ subjectSlug, targetLessons }` upserts a per-subject override or with `{ targetLessonsPerSubject }` updates the global default; selectively sets `melcVersion: null` on mismatched non-curated `CachedLesson` rows (`isAdminCurated: false`) while preserving `isAdminCurated: true` outlines.
+- `DELETE ?subjectSlug=<slug>` removes a per-subject override so the subject reverts to the global default.
+
 ---
 
-## 2. Curriculum Server Actions (`curriculum.actions.ts`)
+## 2. Curriculum, Material & Quiz Session Server Actions
 
-| Action                                              | Parameters                                  | Description                                                                     |
-| --------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------- |
-| `getLessonsAction(subjectSlug)`                     | `subjectSlug: string`                       | Fetches cached lesson outline or generates via Gemini AI fallback.              |
-| `getQuizQuestionsAction(subjectSlug, lessonNumber)` | `subjectSlug: string, lessonNumber: number` | Fetches 4-option quiz questions with explanations.                              |
-| `getSubjectProgressAction(subjectSlug)`             | `subjectSlug: string`                       | Aggregates learner attempt scores and passing mastery status.                   |
-| `recordQuizAttemptAction(input)`                    | `RecordAttemptInput`                        | Records score, total questions, and mode (`study` \| `exam`).                   |
-| `askGeminiTutorAction(input)`                       | `AskTutorInput`                             | Socratic AI tutor streaming / chat in English, Filipino, Taglish, Cebuano, etc. |
-| `translateExplanationAction(input)`                 | `TranslateInput`                            | Multi-dialect translation for lesson summaries and quiz explanations.           |
+### 2.1 `curriculum.actions.ts`
+
+| Action                                                     | Parameters                                                         | Description                                                                                             |
+| ---------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `getLessonsAction(subjectSlug)`                            | `subjectSlug: string`                                              | Fetches MELCs-aligned outline (`melcs-v1`) or coalesces cache-miss generation via `runSingleFlight`.     |
+| `getQuizAction(subjectSlug, lessonNumber, ...)`            | `subjectSlug, lessonNumber, refresh?, minRequiredCount?`           | Coalesces generation/shortfall top-ups via `runSingleFlight`, preserving `isAdminCurated` & resilient fallback. |
+| `getSubjectProgressAction(subjectSlug)`                    | `subjectSlug: string`                                              | Aggregates learner attempt scores and passing mastery status.                                           |
+| `recordQuizAttemptAction(input)`                           | `RecordAttemptInput`                                               | Records score, total questions, and mode (`study` \| `exam`).                                           |
+| `askTutorAction(rawInput)`                                 | `AskTutorInput`                                                    | Interactive-tier Socratic AI tutor grounded in MELCs with pre-credit burst limiter (`rateLimited`, `retryAfterSeconds`). |
+| `batchTranslateAction(rawInput)`                           | `BatchTranslateQuizInput`                                          | Interactive-tier multi-dialect translation preserving mathematical notation and English MCQ options.    |
+| `translateAction(rawInput)`                                | `TranslateInput`                                                   | Single-string multi-dialect translation via Gemini interactive routing.                                 |
+| `createTargetedPracticeAction(rawInput)`                   | `TargetedPracticeInput`                                            | Creates a Study Mode targeted practice session prioritizing missed questions and lesson key concepts.    |
+
+### 2.2 `lesson-material.actions.ts`
+
+| Action                                                     | Parameters                                                                | Description                                                                                             |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `getLessonMaterialAction(subjectSlug, lessonNumber)`       | `subjectSlug: string, lessonNumber: number`                               | Checks auth/trial gate, short-circuits on aligned/curated `LessonMaterial` (`0` AI calls), or coalesces via `runSingleFlight`. |
+| `getSubjectLessonMaterialsAction(subjectSlug)`             | `subjectSlug: string`                                                     | Lists cached/curated materials per lesson for Admin Portal.                                             |
+| `saveLessonMaterialAction(input)`                          | `SaveLessonMaterialSchema`                                                | Saves admin edits and marks `isAdminCurated: true` and `melcVersion: "melcs-v1"`.                       |
+| `generateLessonMaterialAiAction(slug, num, title, opts)`   | `subjectSlug, lessonNumber, lessonTitle, { forceOverwriteCurated? }`      | Batch-tier MELCs lesson generator; returns `CURATED_OVERWRITE_REQUIRED` if curated.                     |
+| `regenerateSubjectLessonsMelcsAction(subjectSlug, opts)`   | `subjectSlug, { overwriteCurated?, forceAi? }`                            | Batch-tier bulk subject regenerator skipping `isAdminCurated` unless explicitly confirmed.              |
+
+### 2.3 `quiz-session.actions.ts`
+
+| Action                                         | Parameters                          | Description                                                                                             |
+| ---------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `createQuizSessionAction(input)`               | `CreateQuizSessionInput`            | Study mode honors allowed counts; Exam Mode strictly enforces `examModeQuestionCount` & `expiresAt`.    |
+| `getQuizSessionAction(sessionId)`              | `sessionId: string`                 | Strips answers in Exam Mode until completion; returns `serverNow` & auto-finalizes expired sessions.    |
+| `submitQuizSessionAction(sessionId, answers)`  | `sessionId, Record<number, string>` | Idempotent grading with 30s grace period (`EXAM_DEADLINE_GRACE_MS`), `QuizAttempt` write & answer check. |
+| `saveQuizProgressAction(rawInput)`             | `SaveQuizProgressInput`             | Auto-saves active question index and draft answers on non-expired sessions.                             |
+| `getActiveQuizSessionAction(subjectSlug?)`     | `subjectSlug?: string`              | Resumes newest uncompleted session for the student.                                                     |
+| `discardQuizSessionAction(sessionId)`          | `sessionId: string`                 | Deletes an in-progress session owned by the current student.                                            |
 
 ---
 

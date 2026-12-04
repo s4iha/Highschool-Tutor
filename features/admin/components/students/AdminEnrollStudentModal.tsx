@@ -3,6 +3,7 @@
 import * as React from "react";
 import { UserPlus, Mail, User, GraduationCap, Crown } from "lucide-react";
 import { useEnrollStudentMutation } from "../../hooks/useAdminPortal";
+import { usePublicConfigQuery } from "@/features/settings";
 import {
   Dialog,
   DialogContent,
@@ -24,6 +25,11 @@ export function AdminEnrollStudentModal({
   isOpen,
   onClose,
 }: AdminEnrollStudentModalProps) {
+  const { data: publicConfig } = usePublicConfigQuery();
+  const trialDays = publicConfig?.trialDurationDays ?? 30;
+  const monthlyPrice = publicConfig?.monthlyPricePhp ?? 299;
+  const annualPrice = publicConfig?.annualPricePhp ?? 2499;
+
   const [email, setEmail] = React.useState("");
   const [name, setName] = React.useState("");
   const [gradeLevel, setGradeLevel] = React.useState("Grade 11");
@@ -74,7 +80,7 @@ export function AdminEnrollStudentModal({
             Manually Enroll Student
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            Activate subscription access or grant a 30-day full trial using the student&apos;s email. If the account does not exist, it will be automatically provisioned.
+            Activate subscription access or grant a {trialDays}-day full trial using the student&apos;s email. If the account does not exist, it will be automatically provisioned.
           </DialogDescription>
         </DialogHeader>
 
@@ -162,7 +168,7 @@ export function AdminEnrollStudentModal({
                   />
                   <span>Monthly Pass (30 Days Active)</span>
                 </div>
-                <span className="font-mono text-primary font-bold">₱299</span>
+                <span className="font-mono text-primary font-bold">₱{monthlyPrice}</span>
               </label>
 
               <label
@@ -183,7 +189,7 @@ export function AdminEnrollStudentModal({
                   />
                   <span>Annual Pass (Full School Year)</span>
                 </div>
-                <span className="font-mono text-primary font-bold">₱1,499</span>
+                <span className="font-mono text-primary font-bold">₱{annualPrice.toLocaleString("en-US")}</span>
               </label>
 
               <label
@@ -202,7 +208,7 @@ export function AdminEnrollStudentModal({
                     onChange={() => setPlan("TRIAL_30")}
                     className="text-primary"
                   />
-                  <span>30-Day Full Access Free Trial</span>
+                  <span>{trialDays}-Day Full Access Free Trial</span>
                 </div>
                 <span className="font-mono text-emerald-600 font-bold">Free Trial</span>
               </label>

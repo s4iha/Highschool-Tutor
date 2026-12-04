@@ -4,8 +4,19 @@ import React from "react";
 import Link from "next/link";
 import { GraduationCap, ArrowRight } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
+import { usePublicConfigQuery } from "@/features/settings";
+import { UNIQUE_SUBJECT_COUNT } from "@/features/curriculum/utils/curriculum-data";
+import type { PublicConfig } from "@/features/settings/types/config.types";
 
-export function CtaBanner() {
+interface CtaBannerProps {
+  initialConfig?: PublicConfig;
+}
+
+export function CtaBanner({ initialConfig }: CtaBannerProps) {
+  const { data: publicConfig } = usePublicConfigQuery(initialConfig);
+  const trialDays = publicConfig?.trialDurationDays ?? 30;
+  const targetLessons = publicConfig?.targetLessonsPerSubject ?? 8;
+
   return (
     <section className="py-12 sm:py-16 lg:py-20 bg-background transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -35,7 +46,7 @@ export function CtaBanner() {
                   Ready to Excel in High School?
                 </h3>
                 <p className="text-sm sm:text-base text-white/90 font-normal leading-relaxed">
-                  Join Filipino learners mastering 75+ DepEd subjects with 8 structured lessons, 24 practice drills, and 24/7 Socratic AI guidance.
+                  Join Filipino learners mastering {UNIQUE_SUBJECT_COUNT} DepEd subjects with 100% MELCs-tailored quizzes, {targetLessons} structured lessons per course, and 24/7 Socratic AI guidance.
                 </p>
                 <p className="text-xs text-white/80 font-medium">
                   ₱0 upfront • No credit card required • Cancel anytime
@@ -45,13 +56,22 @@ export function CtaBanner() {
 
             {/* Right Buttons */}
             <div className="flex flex-col sm:flex-row items-center gap-3.5 w-full sm:w-auto shrink-0">
-              <Button asChild size="lg" className="w-full sm:w-auto bg-white hover:bg-slate-100 text-primary font-bold rounded-xl shadow-lg transition-all duration-200">
+              <Button
+                asChild
+                size="lg"
+                className="w-full sm:w-auto bg-white hover:bg-emerald-50 text-emerald-800 hover:text-emerald-950 font-bold rounded-xl shadow-lg transition-all duration-200"
+              >
                 <Link href="/login" className="gap-2">
-                  <span>Start 30-Day Free Trial</span>
+                  <span>Start {trialDays}-Day Free Trial</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </Button>
-              <Button asChild variant="outline" size="lg" className="w-full sm:w-auto bg-transparent hover:bg-white/10 text-white font-bold rounded-xl border-2 border-white/80 hover:border-white transition-all duration-200">
+              <Button
+                asChild
+                variant="ghost"
+                size="lg"
+                className="w-full sm:w-auto bg-white/10 hover:bg-white/20 text-white hover:text-white font-bold rounded-xl border-2 border-white/80 hover:border-white transition-all duration-200"
+              >
                 <Link href="/#subjects">
                   <span>Explore Subjects</span>
                 </Link>

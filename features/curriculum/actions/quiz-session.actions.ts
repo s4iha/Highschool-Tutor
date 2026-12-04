@@ -2,6 +2,7 @@
 
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/features/auth/lib/session";
+import { isAdminRole } from "@/features/auth/lib/rbac";
 import { SUBJECT_BY_SLUG } from "../utils/curriculum-data";
 import { canAccessLesson, getTrialStatus } from "../utils/tier-guardrails";
 import { getQuizAction, recordQuizAttemptAction } from "./curriculum.actions";
@@ -40,7 +41,43 @@ export async function createQuizSessionAction(input: CreateQuizSessionInput): Pr
 
     const sessionUser = await getCurrentUser();
 
-    // 1. Enforce Server-Side Lesson Access Guardrails
+    // 1. Fetch AdminConfig quiz/trial settings & enforce server-side access guardrails
+    let allowedCounts = [5, 10, 15, 20, 24];
+    let examModeQuestionCount = 30;
+    let examModeTimeLimitMinutes = 60;
+    let trialDurationDays = 30;
+
+    try {
+      const config = await prisma.adminConfig?.findFirst({
+        select: {
+          availableQuestionCounts: true,
+          examModeQuestionCount: true,
+          examModeTimeLimitMinutes: true,
+          trialDurationDays: true,
+        },
+      });
+      if (config?.availableQuestionCounts) {
+        const parsed = config.availableQuestionCounts
+          .split(",")
+          .map((s) => parseInt(s.trim(), 10))
+          .filter((n) => !isNaN(n) && n > 0);
+        if (parsed.length > 0) {
+          allowedCounts = Array.from(new Set([...parsed, 24]));
+        }
+      }
+      if (typeof config?.examModeQuestionCount === "number" && config.examModeQuestionCount >= 10) {
+        examModeQuestionCount = Math.min(100, Math.max(10, config.examModeQuestionCount));
+      }
+      if (typeof config?.examModeTimeLimitMinutes === "number" && config.examModeTimeLimitMinutes >= 0) {
+        examModeTimeLimitMinutes = Math.min(240, Math.max(0, config.examModeTimeLimitMinutes));
+      }
+      if (typeof config?.trialDurationDays === "number" && config.trialDurationDays >= 1) {
+        trialDurationDays = config.trialDurationDays;
+      }
+    } catch (cfgErr) {
+      console.warn("Failed to fetch AdminConfig quiz settings, using defaults:", cfgErr);
+    }
+
     let isSubscribed = false;
     if (sessionUser?.id) {
       const activeSub = await prisma.subscription.findFirst({
@@ -53,7 +90,11 @@ export async function createQuizSessionAction(input: CreateQuizSessionInput): Pr
       isSubscribed = !!activeSub;
     }
 
-    const trialStatus = getTrialStatus(sessionUser?.createdAt, undefined, sessionUser?.subscription);
+    const trialStatus = getTrialStatus(
+      sessionUser?.createdAt,
+      trialDurationDays,
+      sessionUser?.subscription
+    );
     const isTrialExpired = trialStatus.isExpired;
     const isTrialActive = trialStatus.isTrialActive;
 
@@ -68,38 +109,38 @@ export async function createQuizSessionAction(input: CreateQuizSessionInput): Pr
 
     // 2. Validate Mode and Clamp Allowed Question Counts dynamically from AdminConfig
     const requestedMode = input.mode === "exam" ? "exam" : "study";
-    if (requestedMode === "exam" && !isSubscribed && sessionUser?.role !== "ADMIN") {
+    if (
+      requestedMode === "exam" &&
+      !isSubscribed &&
+      !isTrialActive &&
+      !isAdminRole(sessionUser?.role)
+    ) {
       return {
         success: false,
         error: "EXAM_MODE_LOCKED",
       };
     }
     const mode = requestedMode;
-    let allowedCounts = [5, 10, 15, 20, 24];
-    try {
-      const config = await prisma.adminConfig.findFirst({
-        select: { availableQuestionCounts: true },
-      });
-      if (config?.availableQuestionCounts) {
-        const parsed = config.availableQuestionCounts
-          .split(",")
-          .map((s) => parseInt(s.trim(), 10))
-          .filter((n) => !isNaN(n) && n > 0);
-        if (parsed.length > 0) {
-          allowedCounts = Array.from(new Set([...parsed, 24]));
-        }
-      }
-    } catch (cfgErr) {
-      console.warn("Failed to fetch availableQuestionCounts, using fallback:", cfgErr);
+
+    let count: number;
+    let timeLimitMinutes: number | null = null;
+    let expiresAt: Date | null = null;
+
+    if (mode === "exam") {
+      // Exam Mode strictly ignores client-supplied count and enforces AdminConfig snapshot
+      count = examModeQuestionCount;
+      timeLimitMinutes = examModeTimeLimitMinutes;
+      expiresAt =
+        timeLimitMinutes > 0
+          ? new Date(Date.now() + timeLimitMinutes * 60_000)
+          : null;
+    } else {
+      const clientCount = Number(input.count);
+      count = allowedCounts.includes(clientCount) ? clientCount : 10;
     }
 
-    let count = Number(input.count);
-    if (!allowedCounts.includes(count)) {
-      count = 10;
-    }
-
-    // 3. Fetch Quiz Questions Pool
-    const quizResult = await getQuizAction(input.subjectSlug, lessonNum);
+    // 3. Fetch Quiz Questions Pool (auto-topping up if Exam Mode count exceeds cached pool)
+    const quizResult = await getQuizAction(input.subjectSlug, lessonNum, false, count);
     if (!quizResult.success || !quizResult.questions || quizResult.questions.length === 0) {
       return { success: false, error: quizResult.error || "Failed to load quiz questions" };
     }
@@ -116,6 +157,8 @@ export async function createQuizSessionAction(input: CreateQuizSessionInput): Pr
         lessonTitle: quizResult.lessonTitle,
         mode,
         questionCount: sampled.length,
+        timeLimitMinutes,
+        expiresAt,
         questions: sampled as unknown as Prisma.InputJsonValue,
       },
     });
@@ -133,10 +176,12 @@ export async function createQuizSessionAction(input: CreateQuizSessionInput): Pr
   }
 }
 
+const EXAM_DEADLINE_GRACE_MS = 30_000;
+
 /**
  * Retrieves a quiz session by ID.
  * In exam mode, correct answers and explanations are stripped until completion
- * to prevent devtools inspection.
+ * to prevent devtools inspection. Automatically finalizes expired timed exam sessions.
  */
 export async function getQuizSessionAction(sessionId: string): Promise<{
   success: boolean;
@@ -147,6 +192,9 @@ export async function getQuizSessionAction(sessionId: string): Promise<{
     lessonTitle: string;
     mode: "study" | "exam";
     questionCount: number;
+    timeLimitMinutes: number | null;
+    expiresAt: string | null;
+    serverNow: string;
     questions: QuizQuestion[];
     completedAt: Date | null;
     score: number | null;
@@ -172,9 +220,54 @@ export async function getQuizSessionAction(sessionId: string): Promise<{
     }
 
     let questions = session.questions as unknown as QuizQuestion[];
+    let completedAt = session.completedAt;
+    let score = session.score;
+    let total = session.total;
+    const savedAnswers = (session.userAnswers as Record<string, "A" | "B" | "C" | "D">) ?? {};
+
+    // Auto-finalize timed exam session if server deadline (+ grace window) has elapsed
+    if (
+      session.mode === "exam" &&
+      !completedAt &&
+      session.expiresAt &&
+      Date.now() > session.expiresAt.getTime() + EXAM_DEADLINE_GRACE_MS
+    ) {
+      let verifiedScore = 0;
+      questions.forEach((q, idx) => {
+        const ans = savedAnswers[String(idx)];
+        if (ans && ans === q.answer) {
+          verifiedScore++;
+        }
+      });
+
+      const now = new Date();
+      await prisma.quizSession.update({
+        where: { id: session.id },
+        data: {
+          score: verifiedScore,
+          total: questions.length,
+          completedAt: now,
+        },
+      });
+
+      const subject = SUBJECT_BY_SLUG.get(session.subjectSlug);
+      await recordQuizAttemptAction({
+        subjectSlug: session.subjectSlug,
+        subjectCode: subject?.code || session.subjectSlug,
+        lessonNumber: session.lessonNumber,
+        lessonTitle: session.lessonTitle,
+        score: verifiedScore,
+        total: questions.length,
+        mode: "exam",
+      });
+
+      completedAt = now;
+      score = verifiedScore;
+      total = questions.length;
+    }
 
     // If Exam mode and not yet submitted, hide correct answer & explanation
-    if (session.mode === "exam" && !session.completedAt) {
+    if (session.mode === "exam" && !completedAt) {
       questions = questions.map((q) => ({
         ...q,
         answer: "" as unknown as QuizQuestion["answer"],
@@ -191,12 +284,15 @@ export async function getQuizSessionAction(sessionId: string): Promise<{
         lessonTitle: session.lessonTitle,
         mode: session.mode as "study" | "exam",
         questionCount: session.questionCount,
+        timeLimitMinutes: session.timeLimitMinutes ?? null,
+        expiresAt: session.expiresAt ? session.expiresAt.toISOString() : null,
+        serverNow: new Date().toISOString(),
         questions,
-        completedAt: session.completedAt,
-        score: session.score,
-        total: session.total,
+        completedAt,
+        score,
+        total,
         activeQuestionIndex: session.activeQuestionIndex ?? 0,
-        userAnswers: (session.userAnswers as Record<string, "A" | "B" | "C" | "D">) ?? {},
+        userAnswers: savedAnswers,
       },
     };
   } catch (err) {
@@ -210,7 +306,7 @@ export async function getQuizSessionAction(sessionId: string): Promise<{
 
 /**
  * Evaluates student answers against the server-stored session questions.
- * Eliminates client-side score trust and records official attempt.
+ * Idempotent on already-completed sessions and enforces timed exam deadlines.
  */
 export async function submitQuizSessionAction(
   sessionId: string,
@@ -239,10 +335,34 @@ export async function submitQuizSessionAction(
     const questions = session.questions as unknown as QuizQuestion[];
     const total = questions.length;
 
-    // Server-Side Verification: Compare userAnswers against original stored questions
+    // Idempotency: return persisted verified score if already completed
+    if (session.completedAt !== null) {
+      return {
+        success: true,
+        score: session.score ?? 0,
+        total: session.total ?? total,
+        questions,
+      };
+    }
+
+    // If timed exam submission arrives past deadline + grace window, grade against server-saved answers
+    const isPastDeadline =
+      session.mode === "exam" &&
+      session.expiresAt !== null &&
+      Date.now() > session.expiresAt.getTime() + EXAM_DEADLINE_GRACE_MS;
+
+    const savedAnswersMap =
+      (session.userAnswers as Record<string, "A" | "B" | "C" | "D">) ?? {};
+    const answersToGrade: Record<number, "A" | "B" | "C" | "D"> = isPastDeadline
+      ? Object.fromEntries(
+          Object.entries(savedAnswersMap).map(([k, v]) => [Number(k), v])
+        )
+      : userAnswers;
+
+    // Server-Side Verification: Compare answers against original stored questions
     let verifiedScore = 0;
     questions.forEach((q, idx) => {
-      if (userAnswers[idx] && userAnswers[idx] === q.answer) {
+      if (answersToGrade[idx] && answersToGrade[idx] === q.answer) {
         verifiedScore++;
       }
     });
@@ -251,7 +371,7 @@ export async function submitQuizSessionAction(
     await prisma.quizSession.update({
       where: { id: sessionId },
       data: {
-        userAnswers: userAnswers as unknown as Prisma.InputJsonValue,
+        userAnswers: answersToGrade as unknown as Prisma.InputJsonValue,
         score: verifiedScore,
         total,
         completedAt: new Date(),

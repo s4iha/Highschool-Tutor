@@ -30,7 +30,7 @@ describe("Academic Tracks & Strands Data Integrity", () => {
   });
 
   it("should verify accurate subject counts across all 9 tracks without inflated claims", () => {
-    expect(TRACKS_DATA["junior-high-core"].subjectsCount).toBe("8 Core (32 Offerings)");
+    expect(TRACKS_DATA["junior-high-core"].subjectsCount).toBe("8 Core (128 Quarter Offerings)");
     expect(TRACKS_DATA["stem-strand"].subjectsCount).toBe("11 Specialized Subjects");
     expect(TRACKS_DATA["abm-strand"].subjectsCount).toBe("9 Specialized Subjects");
     expect(TRACKS_DATA["humss-strand"].subjectsCount).toBe("9 Specialized Subjects");

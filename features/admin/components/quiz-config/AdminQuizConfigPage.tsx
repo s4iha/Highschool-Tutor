@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   FileQuestion,
   Search,
@@ -13,14 +14,26 @@ import {
   HelpCircle,
   BookOpen,
   RefreshCw,
+  ShieldCheck,
+  Clock,
+  Lock,
+  ArrowRight,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { SUBJECTS } from "@/features/curriculum/utils/curriculum-data";
+import {
+  CANONICAL_SUBJECTS,
+  UNIQUE_SUBJECT_COUNT,
+} from "@/features/curriculum/utils/curriculum-data";
 import { getLessonsAction } from "@/features/curriculum/actions/curriculum.actions";
+import { usePublicConfigQuery } from "@/features/settings";
+import { useUser } from "@/features/auth/hooks/useUser";
+import { isSuperAdminRole } from "@/features/auth/lib/rbac";
 import {
   useAdminQuizDetailQuery,
   useUpdateQuizConfigMutation,
   useDeleteQuizConfigMutation,
+  useAdminQuizGlobalSettingsQuery,
+  useUpdateAdminQuizGlobalSettingsMutation,
   QuizConfigDetail,
 } from "../../hooks/useAdminPortal";
 import { QuizQuestionItem } from "../../schemas/adminSchemas";
@@ -219,14 +232,14 @@ function QuizBankEditor({
                       key={optKey}
                       className={`flex items-center gap-2 p-2 rounded-xl text-xs border ${
                         isCorrect
-                          ? "bg-success/10 border-success/30 text-success-foreground font-semibold"
+                          ? "bg-emerald-500/15 border-emerald-600/40 text-emerald-950 dark:text-emerald-100 font-semibold"
                           : "bg-muted/20 border-border/40 text-muted-foreground"
                       }`}
                     >
                       <span
                         className={`size-5 rounded-md text-[10px] font-mono flex items-center justify-center font-bold ${
                           isCorrect
-                            ? "bg-success text-success-foreground"
+                            ? "bg-emerald-600 text-white"
                             : "bg-muted text-muted-foreground"
                         }`}
                       >
@@ -234,7 +247,7 @@ function QuizBankEditor({
                       </span>
                       <span className="truncate text-[11px]">{optText}</span>
                       {isCorrect && (
-                        <CheckCircle className="size-3.5 text-success ml-auto shrink-0" />
+                        <CheckCircle className="size-3.5 text-emerald-700 dark:text-emerald-300 ml-auto shrink-0" />
                       )}
                     </div>
                   );
@@ -258,13 +271,50 @@ function QuizBankEditor({
 
 export function AdminQuizConfigPage() {
   const [selectedSubjectSlug, setSelectedSubjectSlug] = React.useState(
-    SUBJECTS[0]?.slug || "g7-t1-math"
+    CANONICAL_SUBJECTS[0]?.slug || "g7-q1-math"
   );
   const [selectedLesson, setSelectedLesson] = React.useState(1);
   const [lessonSearch, setLessonSearch] = React.useState("");
 
+  const { data: publicConfig } = usePublicConfigQuery();
+  const { data: quizSettings } = useAdminQuizGlobalSettingsQuery();
+  const updateQuizSettings = useUpdateAdminQuizGlobalSettingsMutation();
+  const { user } = useUser();
+  const isSuperAdmin = isSuperAdminRole(user?.role);
+  const examItems = quizSettings?.examModeQuestionCount ?? publicConfig?.examModeQuestionCount ?? 30;
+  const examMinutes = quizSettings?.examModeTimeLimitMinutes ?? publicConfig?.examModeTimeLimitMinutes ?? 60;
+  const studyCounts = quizSettings?.availableQuestionCounts ?? publicConfig?.availableQuestionCounts ?? "5, 10, 15, 20";
+
+  const [countsInput, setCountsInput] = React.useState(studyCounts);
+  const [examCountInput, setExamCountInput] = React.useState(String(examItems));
+  const [examMinutesInput, setExamMinutesInput] = React.useState(String(examMinutes));
+  const [prevQuizSync, setPrevQuizSync] = React.useState(
+    `${studyCounts}|${examItems}|${examMinutes}`
+  );
+  const currentQuizSync = `${studyCounts}|${examItems}|${examMinutes}`;
+  if (currentQuizSync !== prevQuizSync) {
+    setPrevQuizSync(currentQuizSync);
+    setCountsInput(studyCounts);
+    setExamCountInput(String(examItems));
+    setExamMinutesInput(String(examMinutes));
+  }
+
+  const handleSaveQuizPolicy = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedCount = parseInt(examCountInput, 10);
+    const parsedMinutes = parseInt(examMinutesInput, 10);
+    updateQuizSettings.mutate({
+      availableQuestionCounts: countsInput.trim(),
+      examModeQuestionCount: Number.isFinite(parsedCount) ? parsedCount : examItems,
+      examModeTimeLimitMinutes: Number.isFinite(parsedMinutes) ? parsedMinutes : examMinutes,
+    });
+  };
+
   const selectedSubject = React.useMemo(() => {
-    return SUBJECTS.find((s) => s.slug === selectedSubjectSlug) || SUBJECTS[0];
+    return (
+      CANONICAL_SUBJECTS.find((s) => s.slug === selectedSubjectSlug) ||
+      CANONICAL_SUBJECTS[0]
+    );
   }, [selectedSubjectSlug]);
 
   // Query real curriculum lessons for the selected subject
@@ -277,17 +327,18 @@ export function AdminQuizConfigPage() {
     staleTime: 1000 * 60 * 5,
   });
 
+  const fallbackLessonCount = publicConfig?.targetLessonsPerSubject ?? 8;
   const lessonsToDisplay = React.useMemo(() => {
     if (curriculumLessons.length > 0) {
       return curriculumLessons;
     }
-    return Array.from({ length: 12 }, (_, i) => ({
+    return Array.from({ length: fallbackLessonCount }, (_, i) => ({
       number: i + 1,
       title: `Lesson ${i + 1}`,
       summary: "Competency outline will load or generate on first request.",
       keyConcepts: [] as string[],
     }));
-  }, [curriculumLessons]);
+  }, [curriculumLessons, fallbackLessonCount]);
 
   const activeLessonObj = lessonsToDisplay.find((l) => l.number === selectedLesson);
 
@@ -342,10 +393,110 @@ export function AdminQuizConfigPage() {
             Quiz &amp; Lesson Question Configuration
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground">
-            Curate questions, correct answers, and Socratic hints for all 130+ DepEd subjects.
+            Curate questions, correct answers, Socratic hints, and quiz parameters across {UNIQUE_SUBJECT_COUNT} DepEd subjects ({CANONICAL_SUBJECTS.length} canonical offerings).
           </p>
         </div>
       </div>
+
+      {/* Editable Global Quiz & Exam Mode Policy */}
+      <form
+        onSubmit={handleSaveQuizPolicy}
+        className="p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 space-y-3"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="size-9 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+              <ShieldCheck className="size-4" />
+            </div>
+            <div className="space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-foreground">
+                  Global Quiz &amp; Exam Mode Configuration
+                </span>
+                <Badge variant="outline" className="text-[10px] font-mono gap-1 border-emerald-500/40 text-emerald-800 dark:text-emerald-200 bg-emerald-500/10">
+                  <Lock className="size-2.5" />
+                  {examItems} Items
+                </Badge>
+                <Badge variant="outline" className="text-[10px] font-mono gap-1 border-border/70 text-foreground">
+                  <Clock className="size-2.5 text-primary" />
+                  {examMinutes > 0 ? `${examMinutes} mins` : "Untimed"}
+                </Badge>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Configure Study Mode question options and locked Exam Mode parameters. Smaller banks automatically top up with MELCs-aligned items.
+              </p>
+            </div>
+          </div>
+
+          {isSuperAdmin && (
+            <Button
+              asChild
+              size="sm"
+              variant="ghost"
+              className="rounded-xl text-xs font-semibold gap-1 shrink-0 text-emerald-800 dark:text-emerald-200"
+            >
+              <Link href="/admin/settings">
+                <span>All Guardrails</span>
+                <ArrowRight className="size-3.5" />
+              </Link>
+            </Button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end pt-1">
+          <div className="space-y-1 sm:col-span-2">
+            <label htmlFor="quiz-study-counts" className="text-[11px] font-semibold text-foreground">
+              Study Mode Question Counts (comma-separated)
+            </label>
+            <Input
+              id="quiz-study-counts"
+              value={countsInput}
+              onChange={(e) => setCountsInput(e.target.value)}
+              placeholder="5, 10, 15, 20"
+              className="h-8 text-xs rounded-xl bg-background"
+            />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="quiz-exam-count" className="text-[11px] font-semibold text-foreground">
+              Exam Items (10–100)
+            </label>
+            <Input
+              id="quiz-exam-count"
+              type="number"
+              min={10}
+              max={100}
+              value={examCountInput}
+              onChange={(e) => setExamCountInput(e.target.value)}
+              className="h-8 text-xs rounded-xl bg-background"
+            />
+          </div>
+          <div className="flex items-end gap-2">
+            <div className="space-y-1 flex-1">
+              <label htmlFor="quiz-exam-time" className="text-[11px] font-semibold text-foreground">
+                Time (mins, 0=untimed)
+              </label>
+              <Input
+                id="quiz-exam-time"
+                type="number"
+                min={0}
+                max={240}
+                value={examMinutesInput}
+                onChange={(e) => setExamMinutesInput(e.target.value)}
+                className="h-8 text-xs rounded-xl bg-background"
+              />
+            </div>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={updateQuizSettings.isPending}
+              className="h-8 rounded-xl text-xs font-semibold gap-1 shrink-0"
+            >
+              <Save className="size-3.5" />
+              <span>{updateQuizSettings.isPending ? "Saving..." : "Save"}</span>
+            </Button>
+          </div>
+        </div>
+      </form>
 
       {/* Subject Filter & Summary Bar */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -357,7 +508,7 @@ export function AdminQuizConfigPage() {
               <span>Select DepEd Subject</span>
             </label>
             <span className="text-[11px] text-muted-foreground">
-              {SUBJECTS.length} Available Subjects (Grouped by Grade)
+              {CANONICAL_SUBJECTS.length} Canonical Offerings (Grouped by Grade)
             </span>
           </div>
 

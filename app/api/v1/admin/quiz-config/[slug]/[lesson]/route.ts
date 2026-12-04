@@ -2,11 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { runAsAdmin } from "@/lib/prisma";
 import { QuizConfigUpdateSchema } from "@/features/admin/schemas/adminSchemas";
 import { getSubjectBySlug } from "@/features/curriculum/utils/curriculum-data";
+import { requireAdmin } from "@/features/auth/lib/rbac-server";
 
 export async function GET(
   _req: NextRequest,
   context: { params: Promise<{ slug: string; lesson: string }> }
 ) {
+  const auth = await requireAdmin();
+  if (auth.response) return auth.response;
+
   try {
     const { slug, lesson } = await context.params;
     const lessonNumber = parseInt(lesson, 10);
@@ -53,6 +57,9 @@ export async function GET(
         lessonNumber: quiz.lessonNumber,
         lessonTitle: quiz.lessonTitle,
         questions: quiz.questions,
+        melcVersion: quiz.melcVersion,
+        isAdminCurated: quiz.isAdminCurated,
+        updatedAt: quiz.updatedAt?.toISOString(),
         createdAt: quiz.createdAt.toISOString(),
       },
     });
@@ -69,6 +76,9 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ slug: string; lesson: string }> }
 ) {
+  const auth = await requireAdmin();
+  if (auth.response) return auth.response;
+
   try {
     const { slug, lesson } = await context.params;
     const lessonNumber = parseInt(lesson, 10);
@@ -103,12 +113,14 @@ export async function PATCH(
         update: {
           lessonTitle,
           questions: questions as unknown as object,
+          isAdminCurated: true,
         },
         create: {
           subjectSlug: slug,
           lessonNumber,
           lessonTitle,
           questions: questions as unknown as object,
+          isAdminCurated: true,
         },
       });
     });
@@ -131,6 +143,9 @@ export async function DELETE(
   _req: NextRequest,
   context: { params: Promise<{ slug: string; lesson: string }> }
 ) {
+  const auth = await requireAdmin();
+  if (auth.response) return auth.response;
+
   try {
     const { slug, lesson } = await context.params;
     const lessonNumber = parseInt(lesson, 10);

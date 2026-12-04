@@ -7,11 +7,17 @@ import {
 } from "@/features/curriculum/utils/subject-scope-data";
 import { SubjectScopeView } from "@/features/curriculum/components/SubjectScopeView";
 import {
+  getPublicPlatformConfig,
+  resolveEffectiveTargetLessons,
+} from "@/features/settings/lib/public-config.server";
+import {
   JsonLd,
   buildSubjectCourseSchema,
   buildSubjectBreadcrumbSchema,
   buildPageMetadata,
 } from "@/features/seo";
+
+export const dynamic = "force-dynamic";
 
 interface SubjectScopePageProps {
   params: Promise<{
@@ -26,7 +32,9 @@ export function generateStaticParams() {
   }));
 }
 
-export async function generateMetadata({ params }: SubjectScopePageProps): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: SubjectScopePageProps): Promise<Metadata> {
   const { slug } = await params;
   const subject = getSubjectScopeDefinition(slug);
 
@@ -40,15 +48,22 @@ export async function generateMetadata({ params }: SubjectScopePageProps): Promi
   }
 
   return buildPageMetadata({
-    title: `${subject.name} (${subject.grade}) - DepEd MATATAG Scope`,
+    title: `${subject.name} (${subject.grade}) - DepEd MELCs Scope`,
     description: subject.description,
     path: `/subjects/${slug}`,
   });
 }
 
-export default async function SubjectScopePage({ params }: SubjectScopePageProps) {
+export default async function SubjectScopePage({
+  params,
+}: SubjectScopePageProps) {
   const { slug } = await params;
-  const subject = getSubjectScopeDefinition(slug);
+  const [publicConfig, resolved] = await Promise.all([
+    getPublicPlatformConfig(),
+    resolveEffectiveTargetLessons(slug),
+  ]);
+
+  const subject = getSubjectScopeDefinition(slug, resolved.targetLessons);
 
   if (!subject) {
     notFound();
@@ -63,7 +78,11 @@ export default async function SubjectScopePage({ params }: SubjectScopePageProps
       <JsonLd schema={breadcrumbSchema} />
       <div className="min-h-screen bg-muted/20 dark:bg-background pb-20 pt-8 sm:pt-10">
         <div className="container mx-auto max-w-5xl px-4 sm:px-6">
-          <SubjectScopeView subject={subject} />
+          <SubjectScopeView
+            subject={subject}
+            initialTargetLessons={resolved.targetLessons}
+            initialTrialDurationDays={publicConfig.trialDurationDays}
+          />
         </div>
       </div>
     </>

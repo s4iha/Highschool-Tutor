@@ -1,12 +1,21 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { prisma } from "@/lib/prisma";
+import {
+  buildTrustedOrigins,
+  handleGoogleAccountCreated,
+  resolveOAuthBaseURL,
+} from "./oauth-helpers";
+
+const resolvedBaseURL = resolveOAuthBaseURL();
+const trustedOrigins = buildTrustedOrigins(resolvedBaseURL);
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
-  baseURL: process.env.NEXTAUTH_URL || process.env.BETTER_AUTH_URL || "http://localhost:3000",
+  baseURL: resolvedBaseURL,
+  trustedOrigins,
   emailAndPassword: {
     enabled: true,
   },
@@ -15,6 +24,25 @@ export const auth = betterAuth({
       clientId: process.env.GOOGLE_CLIENT_ID || "",
       clientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
       overrideUserInfoOnSignIn: true,
+      prompt: "select_account",
+    },
+  },
+  account: {
+    accountLinking: {
+      enabled: true,
+      trustedProviders: ["google"],
+      allowDifferentEmails: false,
+      requireLocalEmailVerified: false,
+      updateUserInfoOnLink: true,
+    },
+  },
+  onAPIError: {
+    errorURL: "/login",
+    onError: async (error, ctx) => {
+      console.error("[Auth OAuth Error]", {
+        error: error instanceof Error ? { name: error.name, message: error.message } : error,
+        baseURL: ctx?.baseURL ?? resolvedBaseURL,
+      });
     },
   },
   databaseHooks: {
@@ -48,6 +76,16 @@ export const auth = betterAuth({
           } catch (err) {
             console.error("Error in Better Auth user.create.after hook:", err);
           }
+        },
+      },
+    },
+    account: {
+      create: {
+        after: async (account) => {
+          await handleGoogleAccountCreated({
+            userId: account.userId,
+            providerId: account.providerId,
+          });
         },
       },
     },

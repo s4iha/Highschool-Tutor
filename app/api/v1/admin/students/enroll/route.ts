@@ -1,17 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, runAsAdmin } from "@/lib/prisma";
-import { getCurrentUser } from "@/features/auth/lib/session";
+import { requireSuperAdmin } from "@/features/auth/lib/rbac-server";
 import { AdminEnrollStudentSchema } from "@/features/admin/schemas/adminSchemas";
 
 export async function POST(req: NextRequest) {
   try {
-    const sessionUser = await getCurrentUser();
-    if (!sessionUser || sessionUser.role !== "ADMIN") {
-      return NextResponse.json(
-        { success: false, error: "Unauthorized: Administrator access required." },
-        { status: 403 }
-      );
-    }
+    const auth = await requireSuperAdmin();
+    if (auth.response) return auth.response;
+    const sessionUser = auth.user;
 
     const rawBody = await req.json();
     const parsed = AdminEnrollStudentSchema.safeParse(rawBody);

@@ -1,6 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { prisma, runAsAdmin } from "@/lib/prisma";
 import { AdminConfigUpdateSchema } from "@/features/admin/schemas/adminSchemas";
+import { requireSuperAdmin } from "@/features/auth/lib/rbac-server";
+
+function safeRevalidateLandingPaths() {
+  for (const route of ["/", "/tracks", "/subjects", "/terms"]) {
+    try {
+      revalidatePath(route);
+    } catch {
+      // No Next.js static generation store in unit test runtime
+    }
+  }
+}
 
 const DEFAULT_CONFIG = {
   id: "default_config",
@@ -11,6 +23,8 @@ const DEFAULT_CONFIG = {
   targetLessonsPerSubject: 8,
   trialDurationDays: 30,
   availableQuestionCounts: "5, 10, 15, 20",
+  examModeQuestionCount: 30,
+  examModeTimeLimitMinutes: 60,
   gcashReceiverNumber: "0917-888-4321",
   gcashAccountName: "HIGHSCHOOL TUTOR PH",
   mayaReceiverNumber: "0918-999-8765",
@@ -20,6 +34,9 @@ const DEFAULT_CONFIG = {
 };
 
 export async function GET() {
+  const auth = await requireSuperAdmin();
+  if (auth.response) return auth.response;
+
   try {
     let config = await prisma.adminConfig.findFirst({
       orderBy: { updatedAt: "desc" },
@@ -33,12 +50,16 @@ export async function GET() {
       });
     }
 
+    safeRevalidateLandingPaths();
+
     return NextResponse.json({
       success: true,
       data: config,
     });
   } catch (error) {
     console.warn("DB offline or error loading settings, returning default:", error);
+    safeRevalidateLandingPaths();
+
     return NextResponse.json({
       success: true,
       data: {
@@ -50,6 +71,9 @@ export async function GET() {
 }
 
 export async function PATCH(req: NextRequest) {
+  const auth = await requireSuperAdmin();
+  if (auth.response) return auth.response;
+
   try {
     const rawBody = await req.json();
     const parsed = AdminConfigUpdateSchema.safeParse(rawBody);
@@ -83,6 +107,8 @@ export async function PATCH(req: NextRequest) {
         });
       }
     });
+
+    safeRevalidateLandingPaths();
 
     return NextResponse.json({
       success: true,

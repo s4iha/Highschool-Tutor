@@ -3,8 +3,13 @@ import type { NextRequest } from "next/server";
 import { jwtVerify } from "jose";
 import { SGWS_COOKIE_NAME } from "@/lib/affiliate/constants";
 import { getReferralCookieOptions, shouldUpdateReferralCookie } from "@/lib/affiliate/cookies";
+import { isAdminRole } from "@/features/auth/lib/rbac";
 
-const JWT_SECRET = process.env.JWT_SECRET || "highschool-tutor-secret-key-for-development-only-12345678";
+const JWT_SECRET =
+  process.env.JWT_SECRET ||
+  process.env.AUTH_SECRET ||
+  process.env.BETTER_AUTH_SECRET ||
+  "highschool-tutor-secret-key-for-development-only-12345678";
 const key = new TextEncoder().encode(JWT_SECRET);
 
 export async function proxy(request: NextRequest) {
@@ -39,7 +44,7 @@ export async function proxy(request: NextRequest) {
       try {
         const { payload } = await jwtVerify(customToken, key, { algorithms: ["HS256"] });
         const role = (payload as unknown as { role?: string }).role;
-        if (role !== "ADMIN") {
+        if (!isAdminRole(role)) {
           // Redirect non-admin students directly to their student dashboard
           return withReferralCookie(NextResponse.redirect(new URL("/dashboard", request.url)));
         }
@@ -88,7 +93,7 @@ export async function proxy(request: NextRequest) {
         try {
           const { payload } = await jwtVerify(customToken, key, { algorithms: ["HS256"] });
           const role = (payload as unknown as { role?: string }).role;
-          if (role === "ADMIN") {
+          if (isAdminRole(role)) {
             return withReferralCookie(NextResponse.redirect(new URL("/admin", request.url)));
           }
           return withReferralCookie(NextResponse.redirect(new URL("/dashboard", request.url)));

@@ -1,5 +1,74 @@
 # Project Backlog & Change Log
 
+## [2026-12-04]
+
+### Task 040 - Platform UX, Strict RBAC, MELCs Alignment & Quality Overhaul
+
+- **Google OAuth `invalid_code` Hardening & Viewport-Fit Registration**: Normalized canonical origin/trustedOrigins, enabled `prompt: "select_account"`, `accountLinking` (`trustedProviders: ["google"]`, `requireLocalEmailVerified: false`), `emailVerified` promotion hook, `onAPIError.errorURL: "/login"`, and client `googleInFlightRef` guard with friendly `/login` error mapping (`features/auth/lib/{auth,oauth-errors,oauth-helpers}.ts`, `AuthPage.tsx`). Redesigned `/register` into a 2-column non-scrollable form fitting `1280×720` and `1440×900` viewports cleanly.
+- **Strict Admin RBAC & Contrast**: Restricted regular `ADMIN` exclusively to Overview & KPIs (`/admin`), Lesson Directory & Config (`/admin/lessons`), Quiz Config (`/admin/quiz-config` + `/api/v1/admin/quiz-config/settings`), and Announcements (`/admin/announcements`), while enforcing `SUPER_ADMIN` exclusively across Students & Subs, Team & Roles, and Pricing & Guardrails (`app/(admin)/admin/students/page.tsx`, `AdminSidebar.tsx`, `/api/v1/admin/{students,students/enroll,settings}/route.ts`). Updated `AdminQuizConfigPage.tsx` correct-answer tokens for WCAG AA (`>= 4.5:1`) legibility in light & dark mode.
+- **Subject Dropdown Dedup & Configurable Lessons-Per-Subject**: Exported `CANONICAL_SUBJECTS` (`228` offerings excluding legacy `-t[1-3]-` aliases; `UNIQUE_SUBJECT_COUNT = 107`, keeping legacy `SUBJECT_BY_SLUG` lookup). Added `SubjectLessonOverride` table and `CachedLesson.targetLessons` (`prisma/migrations/20261204131000_add_subject_lesson_override_and_cache_count/migration.sql`), `/api/v1/admin/lesson-config`, bounds up to `30`, selective non-curated cache invalidation (`melcVersion: null`), and inline global + per-subject controls in `AdminLessonsPage.tsx`.
+- **Landing Overhaul, MELCs Alignment Showcase, 5-Step Pipeline, Scopes & Live Sync**: Replaced vanity/static metrics in `StatsBar` & `catalog-stats.ts` (`107` DepEd Subjects, `3,878` Official DepEd MELCs, `targetLessons * 228` modules, live `trialDurationDays`), added `MelcsAlignmentSection.tsx`, replaced the interactive quiz widget in `AcademicWorkflowDemo.tsx` with a 5-step flow starting at `"Select Subject"`, removed redundant `HowToUseAppSection` from `app/page.tsx`, fixed centered hover arrows across all 9 tracks in `CategorySection.tsx`, backed `/tracks/[id]` & `/subjects/[slug]` directly from `melcs-index.json`, synced `trialDurationDays`/`monthlyPricePhp` live via `GET /api/v1/config`, and reframed DO 015 s. 2026 publicly as the DepEd Written-Work & Exam Readiness Estimator.
+- **Context-Aware AI Prompts & Zero `Sparkles` Icons**: Built deterministic 7-archetype & quantitative-cue classifier (`features/curriculum/utils/subject-prompt-context.ts`), propagated `subjectSlug`/`subjectName`/`questionText` through `useAiPromptsModalStore.ts`, `AiPromptsFab.tsx`, `AiPromptsHelpModal.tsx`, `AITutorDrawer.tsx`, `LessonList.tsx`, `LessonReaderModal.tsx`, `QuizRunner.tsx`, and `StudentDashboardView.tsx`, and replaced all `Sparkles` icons site-wide (`tests/unit/no-sparkles-icon.test.ts`).
+- **Three-Tier TDD Pyramid & Governance**: Installed Playwright & Testing Library (`jest.config.ts`, `jest.setup.ts`, `playwright.config.ts`), split `test:unit`, `test:integration`, and `test:e2e`, updated `.github/workflows/ci.yml`, amended `.specify/memory/constitution.md` (`v1.0.0 → v1.1.0`), and updated `GEMINI.md` and `docs/{database-schema,api-reference,security}/`.
+- **Verification**: `npm run lint` (0 errors), `npx tsc --noEmit` (0 errors), `npm run test:unit` (`61/61` suites, `393/393` tests passed), `npm run test:integration` (`5/5` suites, `10/10` tests passed), `npm run build` (`280/280` static routes compiled), `npm run test:e2e` (`10/10` Playwright tests passed), and `npx prisma migrate status` (`14` migrations up to date).
+
+### Task 039 - AI Concurrency Hardening, Cache Stampede Protection & Model Tier Routing
+
+- Reordered `getLessonMaterialAction` (`features/curriculum/actions/lesson-material.actions.ts`) to run auth/trial/enrollment guardrails and then query `prisma.lessonMaterial.findUnique` before `getLessonsAction`, short-circuiting aligned (`melcs-v1`) and `isAdminCurated` lessons with `0` outline queries or Gemini calls while enriching MELC metadata locally via `getLessonMelcBundle`.
+- Added `globalThis`-anchored single-flight coalescing (`features/curriculum/utils/single-flight.ts`: `runSingleFlight`, `getInFlightCount`) wrapping cache misses and shortfall top-ups across `getLessonsAction`, `getQuizAction`, and `getLessonMaterialAction` with post-lock DB re-checks and unconditional `finally` cleanup (verified across 100 concurrent callers -> 1 upstream call).
+- Split AI model routing in `features/curriculum/api/gemini-service.ts` into `"interactive"` (`gemini-3.5-flash-lite` -> `gemini-3.6-flash`, `30s` chat / `90s` structured JSON timeout) and `"batch"` (`gemini-3.6-flash` -> `gemini-3.5-flash-lite`, `90s` timeout) profiles, plus an optional OpenRouter tertiary fallback (`baidu/ernie-5.5-flash-preview` via `https://openrouter.ai/api/v1/chat/completions` when `OPENROUTER_API_KEY` is set) with `extractJsonPayload` fence stripping and conditional `response_format`.
+- Added per-student AI Tutor concurrency & burst rate limiting (`features/curriculum/utils/tutor-rate-limiter.ts`: max `1` in-flight turn + `10` req/min student / `30` req/min admin, `TUTOR_RATE_LIMIT_PER_MIN` env clamp `[1, 120]`) executed before `checkAndConsumeAiCredit` in `askTutorAction`, preserving unsent drafts with an accessible light/dark cooldown alert & Sonner toast in `AITutorDrawer.tsx`.
+- **Key Files**: `features/curriculum/utils/single-flight.ts`, `features/curriculum/utils/tutor-rate-limiter.ts`, `features/curriculum/api/gemini-service.ts`, `features/curriculum/actions/curriculum.actions.ts`, `features/curriculum/actions/lesson-material.actions.ts`, `features/curriculum/components/AITutorDrawer.tsx`, `scripts/pregenerate-melcs-lessons.ts`, `tests/unit/{singleFlightAndCacheShortCircuit,tutorRateLimiter,geminiResilience}.test.ts`, `docs/architecture/system-architecture.md`, `docs/api-reference/api-endpoints.md`.
+- **Verification**: `npx tsc --noEmit` (0 errors), `npm run lint` (0 errors, 0 warnings), `npm test` (`57/57` suites, `384/384` tests passed in `4.847 s`), `npm run build` (`279/279` static pages built cleanly), `npm run melcs:pregenerate -- --subject=g7-q1-math --dry-run` (8 lessons ready, 0 failed), and `npx prisma migrate status` (13 migrations up to date).
+
+## [2026-12-03]
+
+### Task 038 - DepEd MELCs Curriculum Alignment & Admin Exam Mode Configuration
+
+- Compiled all 16 official DepEd MELCs Markdown files in `docs/resources/MELCS/` into `features/curriculum/data/melcs-index.json` via `scripts/build-melcs-index.ts`, covering all 228 canonical subjects (205 direct MELCS files, 7 parent GAS mappings, 16 curated DepEd CG/TESDA fallbacks; 3,878 indexed entries) with balanced MAPEH components and clean lesson bundle grouping (`features/curriculum/utils/melcs-registry.ts`).
+- Grounded all 4 Gemini AI prompts (Lesson Outline, Lesson Material, Quiz Maker with 15-item batching & `>= 30` unique top-up deduplication, and AI Tutor) plus `AiPromptsHelpModal` strictly in official DepEd MELCs & CG codes; surfaced official MELC CG badges and competencies on `LessonList` cards and `LessonReaderModal`.
+- Added Super Admin Exam Mode configuration (`examModeQuestionCount` default `30` within `10..100`, `examModeTimeLimitMinutes` default `60` within `0..240`) persisted in `AdminConfig`, exposed in `/admin/settings` (editable by `SUPER_ADMIN` only) and `/admin/quiz-config` policy banner, and strictly enforced server-side in `quiz-session.actions.ts` with locked student Exam Mode UI (`LessonList`), skew-free live countdown, and 30s grace auto-submit (`QuizRunner`).
+- Added formal SQL migration `20261203183000_add_melcs_alignment_and_exam_mode_config` (`melcVersion`, `isAdminCurated`, `updatedAt`, `QuizSession.timeLimitMinutes` & `expiresAt`, `AdminConfig` Exam Mode columns), batch CLI `scripts/pregenerate-melcs-lessons.ts`, and Admin bulk MELCs regeneration with `isAdminCurated` overwrite protection (`CURATED_OVERWRITE_REQUIRED`).
+- **Key Files**: `scripts/build-melcs-index.ts`, `scripts/pregenerate-melcs-lessons.ts`, `features/curriculum/types/melcs.types.ts`, `features/curriculum/utils/melcs-registry.ts`, `features/curriculum/utils/melcs-fallback-catalog.ts`, `features/curriculum/data/melcs-index.json`, `features/curriculum/api/gemini-service.ts`, `features/curriculum/actions/curriculum.actions.ts`, `features/curriculum/actions/lesson-material.actions.ts`, `features/curriculum/actions/quiz-session.actions.ts`, `features/curriculum/components/{LessonList,LessonReaderModal,QuizRunner,AITutorDrawer}.tsx`, `features/admin/schemas/adminSchemas.ts`, `features/admin/components/{settings/AdminSettingsPage,quiz-config/AdminQuizConfigPage,lessons/AdminLessonsPage,lessons/LessonEditorModal}.tsx`, `app/api/v1/{config/route.ts,admin/settings/route.ts,admin/quiz-config/[slug]/[lesson]/route.ts}`, `shared/components/ui/AiPromptsHelpModal.tsx`, `shared/hooks/useAiPromptsModalStore.ts`, `prisma/schema.prisma`, `prisma/migrations/20261203183000_add_melcs_alignment_and_exam_mode_config/migration.sql`.
+- **Verification**: `npm run melcs:build` (228/228 canonical subjects, 3,878 entries), `npx tsc --noEmit` (0 errors), `npm run lint` (0 errors, 0 warnings), `npm test` (55/55 suites, 365/365 tests passed), `npm run build` (279/279 static routes built cleanly), `npx tsx scripts/pregenerate-melcs-lessons.ts --subject=g7-q1-math --dry-run` (8 lessons ready, 0 failed), and `npx prisma migrate status` (13 migrations up to date).
+
+### Task 037 - Full RBAC & Admin Role Management
+
+- **Three-Tier Role Hierarchy & Formal Migration**:
+  - Extended `AppRole` enum with `SUPER_ADMIN` (`SUPER_ADMIN > ADMIN > STUDENT`) and added `RbacAuditLog` model (`rbac_audit_logs`) in `prisma/schema.prisma` with formal SQL migration `prisma/migrations/20261203163500_add_super_admin_and_rbac_audit_log/migration.sql`.
+  - Updated `scripts/ensure-admin.ts` and `prisma/seed.ts` to provision `ADMIN_EMAIL` as `SUPER_ADMIN`.
+- **Centralized RBAC Core & Live DB Enforcement**:
+  - Created isomorphic role helpers (`features/auth/lib/rbac.ts`) and live DB-backed server/page guards (`features/auth/lib/rbac-server.ts`) ensuring instant privilege revocation.
+  - Migrated existing `ADMIN` checks across auth, curriculum, billing, and middleware (`proxy.ts`) to `isAdminRole()` / `resolveEffectiveRole()`, and enforced `requireAdmin()` / `requireSuperAdmin()` across `/api/v1/admin/*` and `app/(admin)/*`.
+- **Team & Role Management Console + Audit Log**:
+  - Added `/api/v1/admin/roles` and `/api/v1/admin/audit-logs` with transactional anti-lockout guards (blocking self-demotion, primary `ADMIN_EMAIL` demotion, and last `SUPER_ADMIN` demotion) and atomic `RbacAuditLog` entries.
+  - Built `/admin/team` (`AdminTeamPage`, `PromoteMemberModal`, `RoleChangeConfirmDialog`, `RbacAuditLogTable`), filtered `AdminSidebar` by `SUPER_ADMIN`, and added `SUPER_ADMIN`-only Role & Access Control to `StudentDetailSheet`.
+- **Verification Results**:
+  - Unit tests: 51/51 suites, 342/342 tests passed (`npm test`, including `tests/unit/rbac.test.ts`).
+  - ESLint: 0 errors, 0 warnings (`npm run lint`).
+  - Next.js Production Build: Compiled, type-checked, and generated 286 routes cleanly (`npm run build`).
+
+### Task 036 - Production Fixes (Super Admin, PayMongo Checkout, Gemini 502) & Enterprise Authentication
+
+- **Production Super Admin Provisioning & Access**:
+  - Wired `ADMIN_EMAIL` / `ADMIN_PASSWORD` into `db-migrate` in `docker-compose.prod.yml`, copied `scripts/` into the `Dockerfile` runner image, and added `npx tsx scripts/ensure-admin.ts --reset-password` to `.github/workflows/cd.yml` after `prisma migrate deploy`.
+  - Unified JWT secret resolution (`JWT_SECRET || AUTH_SECRET || BETTER_AUTH_SECRET`) across `lib/jwt.ts` and `proxy.ts`, added configurable `expiresIn` to `signToken`, and normalized `ADMIN_EMAIL` in `scripts/ensure-admin.ts` and `prisma/seed.ts`.
+- **PayMongo Checkout 404 Fix**:
+  - Fixed `createPayMongoCheckoutSession` in `lib/paymongo/client.ts` from `/v2/checkout_sessions` to `/v1/checkout_sessions`.
+  - Added `PAYMONGO_PAYMENT_METHODS` env override (`getConfiguredPaymentMethodTypes`) and wired `PAYMONGO_*` / `SGWS_*` variables into `docker-compose.prod.yml` and `.env.example`.
+- **Gemini 502 Resilience & `gemini-3.8-flash` Upgrade**:
+  - Upgraded primary model to `gemini-3.8-flash` (`GEMINI_MODEL`) with `gemini-3.5-flash-lite` (`GEMINI_FALLBACK_MODEL`) fallback in `features/curriculum/api/gemini-service.ts`.
+  - Added 45s request timeout, exponential backoff retries on `429`/`500`/`502`/`503`/`504`/network errors, automatic fallback on exhausted retries or `404`, and sanitized student-friendly errors.
+- **Enterprise Registration, Soft Verification, Recovery & Rate Limiting**:
+  - Extended `prisma/schema.prisma` (`User.termsAcceptedAt`, `AuthRateLimit` model) with formal SQL migration `prisma/migrations/20261203160000_add_auth_rate_limit_and_terms_accepted/migration.sql`.
+  - Added shared Zod v4 validation + password strength evaluator (`features/auth/schemas/auth.schema.ts`), PostgreSQL-backed sliding-window rate limiter & 15-minute login lockout (`features/auth/lib/rate-limit.ts`), SHA-256 single-use token service (`features/auth/lib/tokens.ts`), and transactional auth emails (`features/auth/services/auth-email.service.ts`).
+  - Updated `/api/auth/register`, `/api/auth/login` (wired `rememberMe` 30d vs 7d), `/api/user/me`, and added `/api/auth/forgot-password`, `/api/auth/reset-password`, `/api/auth/verify-email`, and `/api/auth/resend-verification`.
+  - Upgraded `features/auth/components/AuthPage.tsx` (Full Name, live strength meter + checklist, Confirm Password, Terms/Privacy consent, honeypot, wired Remember me, `/forgot-password` link) and added `/forgot-password`, `/reset-password`, `/verify-email`, and `EmailVerificationBanner` in `DashboardShell`.
+- **Verification Results**:
+  - Unit tests: 50/50 suites, 334/334 tests passed cleanly (`npm test`).
+  - ESLint: 0 errors, 0 warnings (`npm run lint`).
+  - Next.js Production Build: Compiled, type-checked, and generated 283 static pages cleanly (`npm run build`).
+
 ## [2026-11-24]
 
 ### Task 035 - Admin Auth Role Priority, Server Action Version Skew Resilience & Safe Admin Seeding

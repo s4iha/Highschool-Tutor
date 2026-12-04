@@ -28,6 +28,11 @@ export type Lesson = {
   title: string;
   summary: string;
   keyConcepts: string[];
+  melcCodes?: string[];
+  melcCompetencies?: string[];
+  contentStandards?: string[];
+  weekRange?: string;
+  component?: string;
 };
 
 export type QuizQuestion = {

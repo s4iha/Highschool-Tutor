@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/features/auth/lib/session";
+import { resolveEffectiveRole } from "@/features/auth/lib/rbac";
 
 export async function GET() {
   try {
@@ -20,8 +21,7 @@ export async function GET() {
     }
 
     // 1. Auto-assign STUDENT role if missing
-    const isAdmin = user.roles?.some((r) => r.role === "ADMIN") || sessionUser.role === "ADMIN";
-    let userRole = isAdmin ? "ADMIN" : (user.roles?.[0]?.role || sessionUser.role || "STUDENT");
+    let userRole = resolveEffectiveRole(user.roles, sessionUser.role);
     if (user.roles.length === 0) {
       try {
         const createdRole = await prisma.userRole.create({
@@ -89,6 +89,7 @@ export async function GET() {
         id: user.id,
         email: user.email,
         name: resolvedName,
+        emailVerified: user.emailVerified,
         image: user.image,
         role: userRole,
         createdAt: user.createdAt,

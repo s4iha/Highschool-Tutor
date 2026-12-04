@@ -2,12 +2,14 @@ import prisma from "@/lib/prisma";
 import { verifyToken } from "@/lib/jwt";
 import { cookies, headers } from "next/headers";
 import { auth } from "./auth";
+import { resolveEffectiveRole } from "./rbac";
 
 export interface SessionUser {
   id: string;
   email: string;
   name: string;
   role: string;
+  emailVerified: boolean;
   image?: string | null;
   createdAt?: Date;
   subscription?: {
@@ -74,8 +76,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
       return null;
     }
 
-    const isAdmin = user.roles?.some((r) => r.role === "ADMIN");
-    const role = isAdmin ? "ADMIN" : user.roles?.[0]?.role || "STUDENT";
+    const role = resolveEffectiveRole(user.roles);
     const latestSub = user.subscriptions?.[0] || null;
 
     return {
@@ -83,6 +84,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
       email: user.email,
       name: user.name || "",
       role,
+      emailVerified: user.emailVerified,
       image: user.image || null,
       createdAt: user.createdAt,
       subscription: latestSub

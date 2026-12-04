@@ -10,7 +10,7 @@ import {
   CheckCircle2,
   XCircle,
   Loader2,
-  Sparkles,
+  Lightbulb,
   RefreshCw,
   Trophy,
   RotateCcw,
@@ -18,8 +18,12 @@ import {
   HelpCircle,
   SlidersHorizontal,
   Bot,
+  Clock,
 } from "lucide-react";
 import { useUser } from "@/features/auth/hooks/useUser";
+import { isAdminRole } from "@/features/auth/lib/rbac";
+import { getTrialStatus } from "../utils/tier-guardrails";
+import { usePublicConfigQuery } from "@/features/settings";
 import { useAiPromptsModalStore } from "@/shared/hooks/useAiPromptsModalStore";
 import { useUpgradeModalStore } from "@/shared/hooks/useUpgradeModalStore";
 import type { Subject, QuizQuestion } from "../types/curriculum.types";
@@ -60,6 +64,12 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const { user } = useUser();
+  const { data: publicConfig } = usePublicConfigQuery();
+  const trialDays = publicConfig?.trialDurationDays ?? 30;
+  const trialDaysRef = React.useRef(trialDays);
+  React.useEffect(() => {
+    trialDaysRef.current = trialDays;
+  }, [trialDays]);
   const openPromptsModal = useAiPromptsModalStore((s) => s.openModal);
 
   const urlSession = searchParams.get("session") || searchParams.get("sessionId");
@@ -80,6 +90,12 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
   const [serverScore, setServerScore] = React.useState<number | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [savingAttempt, setSavingAttempt] = React.useState(false);
+
+  // Timed Exam Mode countdown state (skew-compensated via serverNow)
+  const [expiresAtMs, setExpiresAtMs] = React.useState<number | null>(null);
+  const [serverOffsetMs, setServerOffsetMs] = React.useState<number>(0);
+  const [remainingSeconds, setRemainingSeconds] = React.useState<number | null>(null);
+  const autoSubmittedRef = React.useRef(false);
 
   // Translation State
   const [language, setLanguage] = React.useState("English");
@@ -136,7 +152,7 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
           if (res.error === "TRIAL_EXPIRED") {
             useUpgradeModalStore.getState().openUpgradeModal({
               featureName: "Interactive Quizzes",
-              reason: "Your 30-day free trial has expired. Upgrade to an Annual or Monthly Pass to continue taking quizzes.",
+              reason: `Your ${trialDaysRef.current}-day free trial has expired. Upgrade to an Annual or Monthly Pass to continue taking quizzes.`,
             });
             router.push(`/curriculum/${subject.slug}`);
             return;
@@ -164,6 +180,18 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
             setLessonTitle(sessionRes.session.lessonTitle);
             setMode(sessionRes.session.mode);
             setSelectedCount(sessionRes.session.questionCount);
+            if (sessionRes.session.expiresAt) {
+              const expMs = new Date(sessionRes.session.expiresAt).getTime();
+              const srvMs = new Date(sessionRes.session.serverNow).getTime();
+              const offset = srvMs - Date.now();
+              setServerOffsetMs(offset);
+              setExpiresAtMs(expMs);
+              setRemainingSeconds(Math.max(0, Math.ceil((expMs - (Date.now() + offset)) / 1000)));
+              autoSubmittedRef.current = false;
+            } else {
+              setExpiresAtMs(null);
+              setRemainingSeconds(null);
+            }
             if (sessionRes.session.completedAt && sessionRes.session.score !== null) {
               setIsSubmitted(true);
               setServerScore(sessionRes.session.score);
@@ -233,6 +261,18 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
           setLessonTitle(sessionRes.session.lessonTitle);
           setMode(sessionRes.session.mode);
           setSelectedCount(sessionRes.session.questionCount);
+          if (sessionRes.session.expiresAt) {
+            const expMs = new Date(sessionRes.session.expiresAt).getTime();
+            const srvMs = new Date(sessionRes.session.serverNow).getTime();
+            const offset = srvMs - Date.now();
+            setServerOffsetMs(offset);
+            setExpiresAtMs(expMs);
+            setRemainingSeconds(Math.max(0, Math.ceil((expMs - (Date.now() + offset)) / 1000)));
+            autoSubmittedRef.current = false;
+          } else {
+            setExpiresAtMs(null);
+            setRemainingSeconds(null);
+          }
         }
       } else {
         toast.error(sessRes.error || "Failed to generate new quiz session.");
@@ -307,16 +347,16 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
     setUserAnswers((prev) => ({ ...prev, [currentIndex]: optionKey }));
   };
 
-  const calculateScore = () => {
+  const calculateScore = React.useCallback(() => {
     if (serverScore !== null) return serverScore;
     let score = 0;
     questions.forEach((q, idx) => {
       if (userAnswers[idx] && userAnswers[idx] === q.answer) score++;
     });
     return score;
-  };
+  }, [serverScore, questions, userAnswers]);
 
-  const handleSubmitExam = async () => {
+  const handleSubmitExam = React.useCallback(async () => {
     setIsSubmitted(true);
     setSavingAttempt(true);
     try {
@@ -348,7 +388,33 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
     } finally {
       setSavingAttempt(false);
     }
-  };
+  }, [sessionId, userAnswers, calculateScore, subject.slug, subject.code, lessonNumber, lessonTitle, questions.length, mode, queryClient, router]);
+
+  const handleSubmitExamRef = React.useRef(handleSubmitExam);
+  React.useEffect(() => {
+    handleSubmitExamRef.current = handleSubmitExam;
+  }, [handleSubmitExam]);
+
+  // Live skew-free countdown timer for timed Exam Mode sessions
+  React.useEffect(() => {
+    if (mode !== "exam" || isSubmitted || !expiresAtMs) return;
+
+    const tick = () => {
+      const secs = Math.max(0, Math.ceil((expiresAtMs - (Date.now() + serverOffsetMs)) / 1000));
+      setRemainingSeconds(secs);
+      if (secs <= 0 && !autoSubmittedRef.current) {
+        autoSubmittedRef.current = true;
+        toast.info("Time's Up!", {
+          description: "Your exam time has ended. Submitting your recorded answers...",
+        });
+        void handleSubmitExamRef.current();
+      }
+    };
+
+    tick();
+    const interval = setInterval(tick, 1000);
+    return () => clearInterval(interval);
+  }, [mode, isSubmitted, expiresAtMs, serverOffsetMs]);
 
   // Improved AI Loading Card (Item #7)
   if (loading) {
@@ -502,7 +568,10 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
       : currentQ.explanation;
   const displayExplanation = formatMathAndUnicode(rawExplanation);
 
-  const isPremiumUser = user?.role === "ADMIN" || user?.subscription?.status === "ACTIVE"; // Admin and subscribed users
+  const isPremiumUser =
+    isAdminRole(user?.role) ||
+    user?.subscription?.status === "ACTIVE" ||
+    getTrialStatus(user?.createdAt, trialDays, user?.subscription).isTrialActive;
 
   return (
     <div className="mx-auto max-w-3xl flex flex-col h-[calc(100dvh-5.5rem)] min-h-[560px] max-h-[880px] pb-2">
@@ -522,6 +591,32 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
             isTranslating={isTranslating}
             isPremium={isPremiumUser}
           />
+
+          {/* Live Exam Countdown Timer */}
+          {mode === "exam" && remainingSeconds !== null && (
+            <Badge
+              variant="outline"
+              className={cn(
+                "font-mono text-xs font-bold px-3 py-1 rounded-xl border gap-1.5 shadow-xs",
+                remainingSeconds < 60
+                  ? "border-destructive/60 bg-destructive/15 text-destructive animate-pulse"
+                  : remainingSeconds < 300
+                  ? "border-amber-500/60 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                  : "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+              )}
+            >
+              <Clock className="size-3.5" />
+              <span>
+                {(() => {
+                  const hrs = Math.floor(remainingSeconds / 3600);
+                  const mins = Math.floor((remainingSeconds % 3600) / 60);
+                  const secs = remainingSeconds % 60;
+                  const pad = (n: number) => String(n).padStart(2, "0");
+                  return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+                })()}
+              </span>
+            </Badge>
+          )}
 
           {/* Locked Static Mode Badge (Item #9: Replaced cheating mode toggle) */}
           <Badge
@@ -572,10 +667,19 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => openPromptsModal(lessonTitle || subject.name)}
+                  onClick={() =>
+                    openPromptsModal({
+                      topic: lessonTitle || subject.name,
+                      subjectSlug: subject.slug,
+                      subjectName: subject.name,
+                      grade: subject.grade,
+                      term: subject.term,
+                      questionText: currentQ?.question,
+                    })
+                  }
                   className="gap-1.5 text-xs text-primary border-primary/30 hover:bg-primary/10 rounded-xl font-bold cursor-pointer"
                 >
-                  <Sparkles className="size-3.5 text-amber-500" />
+                  <Lightbulb className="size-3.5 text-amber-500" />
                   <span>AI Study Prompts</span>
                 </Button>
               </div>
@@ -700,6 +804,7 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
           onOpenChange={setIsAiTutorOpen}
           subjectName={subject.name}
           subjectSlug={subject.slug}
+          lessonNumber={lessonNumber}
           lessonTitle={lessonTitle}
           currentQuestion={currentQ}
           language={language}

@@ -1,16 +1,10 @@
 <!--
 # Sync Impact Report
-- Version change: Uninitialized Template (0.0.0) → 1.0.0
+- Version change: 1.0.0 → 1.1.0 (MINOR)
 - List of modified principles:
-  - Principle 1: Initialized as "I. Feature-Driven Architecture (FDA) Modularity"
-  - Principle 2: Initialized as "II. Strict State Management & Unidirectional Flow"
-  - Principle 3: Initialized as "III. DepEd MATATAG Curriculum Compliance (DepEd DO 015, s. 2026)"
-  - Principle 4: Initialized as "IV. Socratic AI Tutoring Integrity & Multi-Dialect Accessibility"
-  - Principle 5: Initialized as "V. Zero-Mock Quality Assurance & Production Verification"
-- Added sections:
-  - Technology Stack & Architectural Constraints
-  - Development Workflow & Quality Gates
-  - Governance
+  - Principle V ("Zero-Mock Quality Assurance & Production Verification"): Expanded to mandate the full 3-tier TDD pyramid (Unit via `npm run test:unit`, Integration via `npm run test:integration`, and Browser End-to-End via `npm run test:e2e`) alongside CI enforcement in `.github/workflows/ci.yml`.
+- Added/Updated sections:
+  - Development Workflow & Quality Gates: Updated Automated Verification gate #4 to require all 3 test tiers plus `npm run lint`, `npx tsc --noEmit`, and `npm run build` before marking any feature complete.
 - Removed sections: None
 - Follow-up TODOs: None
 -->
@@ -32,7 +26,7 @@ All academic structures, learning competency alignments, scoring algorithms, and
 The AI tutoring engine (powered by Google Gemini 3.5 Flash Lite) MUST adhere to Socratic pedagogy: it MUST guide students through step-by-step reasoning, hints, and conceptual scaffolding, and MUST NOT directly disclose quiz answers. All AI prompts and responses MUST be strictly validated using Zod schemas. Multi-dialect localization (English, Filipino, Taglish, Cebuano, Ilocano, and regional Philippine dialects) MUST maintain educational accuracy, respectful tone, and cultural appropriateness.
 
 ### V. Zero-Mock Quality Assurance & Production Verification
-Code quality MUST be verified against real typed interfaces and production Prisma schemas. Swallowing exceptions, introducing dummy fallback mock values, commenting out assertions, or bypassing TypeScript strict checks is strictly prohibited. Every non-trivial implementation MUST pass type checks (`tsc --noEmit`), linting (`npm run lint`), and unit/integration test suites (`npm test`) before being considered complete.
+Code quality MUST be verified against real typed interfaces and production Prisma schemas. Swallowing exceptions, introducing dummy fallback mock values, commenting out assertions, or bypassing TypeScript strict checks is strictly prohibited. Every non-trivial implementation MUST follow the three-tier TDD pyramid and pass type checks (`npx tsc --noEmit`), linting (`npm run lint`), isolated unit suites (`npm run test:unit`), server/API/database integration suites (`npm run test:integration`), production build verification (`npm run build`), and real-browser Playwright end-to-end tests (`npm run test:e2e`) before being considered complete.
 
 ## Technology Stack & Architectural Constraints
 
@@ -51,7 +45,7 @@ Development execution within the HighSchool Tutor workspace must follow discipli
 1. **Task Tracking Discipline**: Every non-trivial task MUST have a dedicated kebab-case task file in `docs/tasks/` (e.g., `TASK-XXX-<feature-name>.md`) and MUST be logged upon completion in `docs/backlog.md`.
 2. **Specification-Driven Lifecycle**: Architecture and feature evolution MUST adhere to the Spec-Kit pipeline (`speckit-specify` → `speckit-clarify` → `speckit-plan` → `speckit-tasks` → `speckit-implement`).
 3. **Atomic Version Control**: Git operations must maintain clean, logical, atomic commits adhering to conventional commit specifications (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`). Destructive git operations require explicit confirmation.
-4. **Automated Verification**: CI/CD pipelines require zero build errors, clean linting passes, and successful Jest test execution before deployment.
+4. **Automated Verification**: CI/CD pipelines (`.github/workflows/ci.yml`) MUST enforce all three test tiers—Unit (`npm run test:unit`), Integration (`npm run test:integration` against migrated PostgreSQL), and Browser E2E (`npm run test:e2e` with Playwright Chromium)—alongside zero lint errors (`npm run lint`), zero TypeScript errors (`npx tsc --noEmit`), and a clean Next.js build (`npm run build`).
 
 ## Governance
 
@@ -64,4 +58,4 @@ This constitution serves as the foundational agreement and supreme operational g
   - **PATCH**: Clarifications, grammatical refinements, or non-semantic wording updates.
 - **Compliance Auditing**: Automated agents, developers, and code reviewers MUST audit all PRs, tasks, and system modifications against this constitution.
 
-**Version**: 1.0.0 | **Ratified**: 2026-10-26 | **Last Amended**: 2026-10-26
+**Version**: 1.1.0 | **Ratified**: 2026-10-26 | **Last Amended**: 2026-12-04

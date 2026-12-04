@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/features/auth/lib/session";
+import { isAdminRole } from "@/features/auth/lib/rbac";
 import { retrievePayMongoCheckoutSession } from "@/lib/paymongo/client";
 import { fulfillPayMongoCheckoutPayment } from "@/lib/services/paymentFulfillmentService";
 
@@ -45,7 +46,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Verify ownership
-    if (transaction.userId !== user.id && user.role !== "ADMIN") {
+    if (transaction.userId !== user.id && !isAdminRole(user.role)) {
       return NextResponse.json(
         { success: false, error: "Forbidden" },
         { status: 403 }

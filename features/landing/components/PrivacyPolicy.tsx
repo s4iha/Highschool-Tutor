@@ -121,7 +121,7 @@ export function PrivacyPolicy() {
                   <p>We collect only the minimal personal data necessary to provide and personalize your high school learning experience:</p>
                   <ul className="list-disc list-inside space-y-1.5 pl-2">
                     <li><strong>Account Information:</strong> Full name, school email address, grade level (Grades 7 to 12), and Senior High strand (STEM, ABM, HUMSS, GAS, TVL).</li>
-                    <li><strong>Usage &amp; Study Progress:</strong> Completed lesson modules, DepEd DO 015 s. 2026 quiz transmutation records, practice quiz scores, and saved explanation bookmarks.</li>
+                    <li><strong>Usage &amp; Study Progress:</strong> Completed lesson modules, DepEd DO 015 s. 2026 Written-Work readiness estimates, practice quiz scores, and saved explanation bookmarks.</li>
                     <li><strong>Socratic AI Interaction Logs:</strong> Prompt inquiries, clarification requests, and language preference choices (English, Filipino, Taglish, Cebuano, Ilocano) during tutoring sessions.</li>
                   </ul>
                 </div>
@@ -143,7 +143,7 @@ export function PrivacyPolicy() {
                 <div className="space-y-3 text-xs sm:text-sm text-muted-foreground leading-relaxed">
                   <ul className="list-disc list-inside space-y-1.5 pl-2">
                     <li><strong>Personalized DepEd Learning:</strong> Tailoring lesson recommendations and Socratic AI explanations to your exact grade level and subject curriculum.</li>
-                    <li><strong>DepEd MATATAG Transmutation:</strong> Calculating accurate transmuted grades and performance metrics in accordance with DepEd Order No. 015, s. 2026 guidelines.</li>
+                    <li><strong>Written-Work Readiness Benchmarking:</strong> Calculating quiz readiness estimates in accordance with DepEd Order No. 015, s. 2026 Written-Work guidelines.</li>
                     <li><strong>Platform Reliability &amp; Quality Control:</strong> Reviewing anonymized quiz feedback to ensure all lesson keys, formulas, and MATATAG curriculum topics remain 100% accurate.</li>
                   </ul>
                 </div>

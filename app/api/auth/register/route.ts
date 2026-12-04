@@ -2,32 +2,66 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { signToken } from "@/lib/jwt";
-import { z } from "zod";
+import { resolveEffectiveRole } from "@/features/auth/lib/rbac";
+import { registerSchema } from "@/features/auth/schemas/auth.schema";
 import { isDisposableEmail } from "@/features/auth/utils/disposable-domains";
-
-const registerSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6),
-  name: z.string().optional(),
-});
+import {
+  consumeRateLimit,
+  getClientIp,
+  RATE_LIMIT_POLICIES,
+} from "@/features/auth/lib/rate-limit";
+import {
+  createVerificationToken,
+  EMAIL_VERIFICATION_TTL_MS,
+} from "@/features/auth/lib/tokens";
+import { sendVerificationEmail } from "@/features/auth/services/auth-email.service";
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const validated = registerSchema.safeParse(body);
-
-    if (!validated.success) {
+    const ip = getClientIp(req);
+    const rate = await consumeRateLimit(
+      `register:ip:${ip}`,
+      RATE_LIMIT_POLICIES.REGISTER_IP
+    );
+    if (!rate.allowed) {
       return NextResponse.json(
-        { error: "Invalid form data. Password must be at least 6 characters." },
+        {
+          error: `Too many registration attempts. Please try again in ${Math.ceil(rate.retryAfterSeconds / 60)} minute(s).`,
+          retryAfterSeconds: rate.retryAfterSeconds,
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(rate.retryAfterSeconds) },
+        }
+      );
+    }
+
+    const body = await req.json().catch(() => ({}));
+
+    // Honeypot anti-bot trap
+    if (typeof body?.website === "string" && body.website.trim().length > 0) {
+      return NextResponse.json(
+        { error: "Unable to process registration request." },
         { status: 400 }
       );
     }
 
-    const { email, password, name } = validated.data;
+    const validated = registerSchema.safeParse(body);
+    if (!validated.success) {
+      const firstError =
+        validated.error.issues[0]?.message ||
+        "Invalid registration details. Please check all required fields.";
+      return NextResponse.json({ error: firstError }, { status: 400 });
+    }
+
+    const { fullName, email, password } = validated.data;
 
     if (isDisposableEmail(email)) {
       return NextResponse.json(
-        { error: "Disposable or temporary email addresses are not allowed. Please use your personal or school email." },
+        {
+          error:
+            "Disposable or temporary email addresses are not allowed. Please use your personal or school email.",
+        },
         { status: 422 }
       );
     }
@@ -38,7 +72,7 @@ export async function POST(req: Request) {
 
     if (existingUser) {
       return NextResponse.json(
-        { error: "An account with this email already exists" },
+        { error: "An account with this email already exists." },
         { status: 409 }
       );
     }
@@ -49,7 +83,9 @@ export async function POST(req: Request) {
       data: {
         email,
         passwordHash,
-        name: name || "",
+        name: fullName,
+        emailVerified: false,
+        termsAcceptedAt: new Date(),
         roles: {
           create: {
             role: "STUDENT",
@@ -58,7 +94,7 @@ export async function POST(req: Request) {
         profile: {
           create: {
             email,
-            fullName: name || "",
+            fullName,
             hasOnboarded: false,
           },
         },
@@ -66,15 +102,33 @@ export async function POST(req: Request) {
       include: { profile: true, roles: true },
     });
 
-    const isAdmin = user.roles?.some((r) => r.role === "ADMIN");
-    const role = isAdmin ? "ADMIN" : user.roles?.[0]?.role || "STUDENT";
+    // Non-blocking soft email verification dispatch
+    try {
+      const verifyToken = await createVerificationToken(
+        "verify-email",
+        email,
+        EMAIL_VERIFICATION_TTL_MS
+      );
+      await sendVerificationEmail({
+        to: email,
+        name: fullName,
+        token: verifyToken,
+      });
+    } catch (emailErr) {
+      console.error("[Register] Soft verification email error:", emailErr);
+    }
 
-    const token = await signToken({
-      userId: user.id,
-      email: user.email!,
-      name: user.name || "",
-      role,
-    });
+    const role = resolveEffectiveRole(user.roles);
+
+    const token = await signToken(
+      {
+        userId: user.id,
+        email: user.email!,
+        name: user.name || "",
+        role,
+      },
+      "7d"
+    );
 
     const response = NextResponse.json({
       success: true,
@@ -83,6 +137,7 @@ export async function POST(req: Request) {
         email: user.email,
         name: user.name,
         role,
+        emailVerified: user.emailVerified,
         hasOnboarded: false,
       },
     });

@@ -64,12 +64,12 @@ export const DEFAULT_FAQ_ITEMS = [
   {
     question: "What is HighSchool Tutor?",
     answer:
-      "HighSchool Tutor is an AI-powered classroom study companion designed for Philippine Junior and Senior High School students (Grades 7 to 12). It provides 130+ DepEd K-12 MATATAG aligned subjects with structured lesson modules, verified practice quizzes, and real-time Socratic AI guidance.",
+      "HighSchool Tutor is an AI-powered study companion designed for Philippine Junior and Senior High School students (Grades 7 to 12). It covers 107 DepEd subjects with 100% DepEd MELCs-tailored lesson modules, Study/Exam quizzes, and real-time Socratic AI guidance.",
   },
   {
-    question: "Is HighSchool Tutor aligned with the new DepEd MATATAG curriculum?",
+    question: "Is HighSchool Tutor aligned with the DepEd MELCs and MATATAG curriculum?",
     answer:
-      "Yes. All curriculum codes, learning competencies, and grading calculations strictly follow the Philippine Department of Education (DepEd) K-12 MATATAG guidelines and DepEd Order No. 015, s. 2026.",
+      "Yes. All lesson outlines, study guides, and quiz banks align with official DepEd Most Essential Learning Competencies (MELCs) and DepEd Order No. 015, s. 2026 Written-Work & Exam readiness benchmarks.",
   },
   {
     question: "What devices can I use HighSchool Tutor on?",
@@ -87,9 +87,9 @@ export const DEFAULT_FAQ_ITEMS = [
       "HighSchool Tutor is designed strictly for study, concept mastery, and exam preparation. Using it to practice and test your understanding is encouraged. However, students should never copy AI-generated text for submission in graded classroom assignments.",
   },
   {
-    question: "How are grades transmuted on the platform?",
+    question: "How does the DepEd Written-Work & Exam Readiness Estimator work?",
     answer:
-      "Quiz scores are automatically processed through the official DepEd Order No. 015, s. 2026 transmutation scale, showing both the raw percentage and the official transmuted grade descriptor.",
+      "Quiz scores are shown alongside an estimated DepEd Order No. 015, s. 2026 Written-Work readiness benchmark (both raw percentage and estimated DepEd equivalent) to help students gauge exam readiness.",
   },
 ];
 

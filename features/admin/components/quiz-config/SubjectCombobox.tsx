@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Search, ChevronDown, Check, BookOpen, X, Sparkles } from "lucide-react";
-import { SUBJECTS } from "@/features/curriculum/utils/curriculum-data";
+import { Search, ChevronDown, Check, BookOpen, X, GraduationCap } from "lucide-react";
+import { CANONICAL_SUBJECTS } from "@/features/curriculum/utils/curriculum-data";
 import type { Subject } from "@/features/curriculum/types/curriculum.types";
 import { Badge } from "@/shared/components/ui/badge";
 import { Input } from "@/shared/components/ui/input";
@@ -33,7 +33,10 @@ export function SubjectCombobox({
   const containerRef = React.useRef<HTMLDivElement>(null);
 
   const selectedSubject = React.useMemo(() => {
-    return SUBJECTS.find((s) => s.slug === selectedSubjectSlug) || SUBJECTS[0];
+    return (
+      CANONICAL_SUBJECTS.find((s) => s.slug === selectedSubjectSlug) ||
+      CANONICAL_SUBJECTS[0]
+    );
   }, [selectedSubjectSlug]);
 
   // Handle outside click to close dropdown
@@ -58,7 +61,7 @@ export function SubjectCombobox({
   // Filter subjects based on search query and active grade filter
   const filteredSubjects = React.useMemo(() => {
     const q = search.trim().toLowerCase();
-    return SUBJECTS.filter((s) => {
+    return CANONICAL_SUBJECTS.filter((s) => {
       const matchesSearch =
         !q ||
         s.name.toLowerCase().includes(q) ||
@@ -209,7 +212,7 @@ export function SubjectCombobox({
                     {/* Grade Group Header */}
                     <div className="flex items-center justify-between px-2 py-1 sticky top-0 bg-popover/90 backdrop-blur-xs z-10 border-b border-border/30">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                        <Sparkles className="size-3 text-primary" />
+                        <GraduationCap className="size-3 text-primary" />
                         <span>
                           {grade} • {isSHS ? "Senior High School" : "Junior High School"}
                         </span>

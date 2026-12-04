@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runAsAdmin } from "@/lib/prisma";
 import { AnnouncementCreateSchema } from "@/features/admin/schemas/adminSchemas";
+import { requireAdmin } from "@/features/auth/lib/rbac-server";
 
 export async function GET(req: NextRequest) {
+  const auth = await requireAdmin();
+  if (auth.response) return auth.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const audience = searchParams.get("audience");
@@ -42,6 +46,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAdmin();
+  if (auth.response) return auth.response;
+
   try {
     const rawBody = await req.json();
     const parsed = AnnouncementCreateSchema.safeParse(rawBody);

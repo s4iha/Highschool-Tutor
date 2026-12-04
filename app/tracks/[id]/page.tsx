@@ -2,11 +2,17 @@ import { notFound } from "next/navigation";
 import { TrackDetail } from "@/features/landing/components";
 import { TRACKS_DATA } from "@/features/landing/constants/tracks-data";
 import {
+  getAllSubjectLessonOverridesMap,
+  getPublicPlatformConfig,
+} from "@/features/settings/lib/public-config.server";
+import {
   JsonLd,
   buildCourseSchema,
   buildBreadcrumbSchema,
   buildPageMetadata,
 } from "@/features/seo";
+
+export const dynamic = "force-dynamic";
 
 interface TrackPageProps {
   params: Promise<{
@@ -48,6 +54,11 @@ export default async function TrackPage({ params }: TrackPageProps) {
     notFound();
   }
 
+  const [publicConfig, overrides] = await Promise.all([
+    getPublicPlatformConfig(),
+    getAllSubjectLessonOverridesMap(),
+  ]);
+
   const courseSchema = buildCourseSchema(track);
   const breadcrumbSchema = buildBreadcrumbSchema([
     { name: "Home", path: "/" },
@@ -59,7 +70,11 @@ export default async function TrackPage({ params }: TrackPageProps) {
     <>
       <JsonLd schema={courseSchema} />
       <JsonLd schema={breadcrumbSchema} />
-      <TrackDetail trackId={id} />
+      <TrackDetail
+        trackId={id}
+        initialTargetLessons={publicConfig.targetLessonsPerSubject}
+        subjectOverrides={overrides}
+      />
     </>
   );
 }

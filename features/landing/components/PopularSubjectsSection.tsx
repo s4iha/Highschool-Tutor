@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { BookMarked, ArrowRight } from "lucide-react";
 import { Badge } from "@/shared/components/ui/badge";
+import { UNIQUE_SUBJECT_COUNT } from "@/features/curriculum/utils/curriculum-data";
 import { FEATURED_POPULAR_SUBJECTS } from "../constants/popular-subjects";
 import { cn } from "@/lib/utils";
 
@@ -73,7 +74,7 @@ export function PopularSubjectsSection() {
             href="/subjects"
             className="inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:underline transition-colors group"
           >
-            <span>View All 75+ DepEd Subjects</span>
+            <span>View All {UNIQUE_SUBJECT_COUNT} DepEd Subjects</span>
             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
           </Link>
         </div>

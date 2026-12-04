@@ -13,8 +13,19 @@ import {
 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { Badge } from "@/shared/components/ui/badge";
+import { usePublicConfigQuery } from "@/features/settings";
+import { UNIQUE_SUBJECT_COUNT } from "@/features/curriculum/utils/curriculum-data";
+import type { PublicConfig } from "@/features/settings/types/config.types";
 
-export function HeroSection() {
+interface HeroSectionProps {
+  initialConfig?: PublicConfig;
+}
+
+export function HeroSection({ initialConfig }: HeroSectionProps) {
+  const { data: publicConfig } = usePublicConfigQuery(initialConfig);
+  const trialDays = publicConfig?.trialDurationDays ?? 30;
+  const targetLessons = publicConfig?.targetLessonsPerSubject ?? 8;
+
   return (
     <section id="hero" className="relative pt-6 pb-12 sm:pt-10 sm:pb-16 lg:pt-14 lg:pb-20 overflow-hidden bg-gradient-to-b from-primary/10 via-background to-muted/30 dark:from-primary/5 dark:via-background dark:to-background transition-colors duration-200">
       {/* Decorative background grid & radial glow */}
@@ -35,7 +46,7 @@ export function HeroSection() {
             {/* Top Eyebrow Badge */}
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 dark:bg-primary/20 text-primary text-xs font-bold tracking-wide uppercase border border-primary/20 shadow-xs">
               <GraduationCap className="w-4 h-4 text-primary shrink-0" />
-              <span>DepEd Order No. 015, s. 2026 Aligned • Philippine K-12 MATATAG Companion</span>
+              <span>DepEd MELCs Aligned • DO 015 s. 2026 Written-Work Readiness</span>
             </div>
 
             {/* Main Headline */}
@@ -49,7 +60,7 @@ export function HeroSection() {
 
             {/* Subtitle / Description */}
             <p className="text-base sm:text-lg text-muted-foreground max-w-xl mx-auto lg:mx-0 font-normal leading-relaxed">
-              Complete DepEd-aligned curriculum across 75+ Junior &amp; Senior High subjects. Practice with 8 structured lessons, 24 verified drills per subject, and get step-by-step Socratic guidance in English and Taglish.
+              Complete Junior &amp; Senior High curriculum across {UNIQUE_SUBJECT_COUNT} subjects. Study with {targetLessons} structured lessons per course, dynamic practice quizzes, and step-by-step Socratic AI guidance in English and Taglish.
             </p>
 
             {/* Call to Actions */}
@@ -57,7 +68,7 @@ export function HeroSection() {
               <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3.5 w-full">
                 <Button asChild size="lg" className="w-full sm:w-auto shadow-lg shadow-primary/20 rounded-xl px-7 py-6 text-sm font-bold gap-2">
                   <Link href="/login">
-                    <span>Start 30-Day Free Trial</span>
+                    <span>Start {trialDays}-Day Free Trial</span>
                     <ArrowRight className="w-4 h-4" />
                   </Link>
                 </Button>
@@ -76,15 +87,15 @@ export function HeroSection() {
             <div className="pt-6 border-t border-border/60 flex flex-wrap items-center justify-center lg:justify-start gap-6 text-xs text-muted-foreground">
               <div className="flex items-center gap-2">
                 <div className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span className="font-semibold text-foreground">DepEd DO 015 s. 2026</span>
+                <span className="font-semibold text-foreground">100% MELCs-Tailored Quizzes &amp; Lessons</span>
               </div>
               <div className="flex items-center gap-2">
                 <div className="w-2 h-2 rounded-full bg-primary" />
-                <span className="font-semibold text-foreground">Google Gemini 3.5-Flash-Lite AI</span>
+                <span className="font-semibold text-foreground">Google Gemini Socratic AI</span>
               </div>
               <div className="flex items-center gap-2">
                 <div className="w-2 h-2 rounded-full bg-amber-500" />
-                <span className="font-semibold text-foreground">75+ DepEd Subjects</span>
+                <span className="font-semibold text-foreground">{UNIQUE_SUBJECT_COUNT} DepEd Subjects</span>
               </div>
             </div>
           </div>
@@ -95,7 +106,7 @@ export function HeroSection() {
             <div className="absolute inset-0 max-w-[480px] max-h-[480px] m-auto bg-gradient-to-tr from-primary/30 via-teal-500/20 to-transparent rounded-full filter blur-2xl -z-10" />
 
             {/* Central Student Portrait Container */}
-            <div className="relative w-full max-w-[420px] aspect-[4/5] rounded-3xl overflow-visible mx-auto">
+            <div className="relative w-full max-w-[420px] aspect-[4/5] rounded-3xl overflow-visible mx-auto pb-4 sm:pb-0">
               <div className="w-full h-full rounded-3xl overflow-hidden shadow-2xl shadow-primary/10 border-4 border-card bg-gradient-to-b from-primary/10 to-muted relative">
                 <Image
                   src="/images/filipino-student-writing.jpg"
@@ -108,7 +119,7 @@ export function HeroSection() {
               </div>
 
               {/* Floating Card 1: Top-Left "Continue Learning" */}
-              <div className="absolute -top-4 -left-4 sm:-left-10 bg-card/95 backdrop-blur-md p-3.5 sm:p-4 rounded-2xl shadow-xl border border-border w-52 sm:w-56 z-20 animate-float-slow">
+              <div className="absolute -top-3 left-2 sm:-top-4 sm:-left-10 bg-card/95 backdrop-blur-md p-3 sm:p-4 rounded-2xl shadow-xl border border-border w-44 sm:w-56 z-20 animate-float-slow">
                 <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1">
                   Continue Learning
                 </span>
@@ -130,7 +141,7 @@ export function HeroSection() {
               </div>
 
               {/* Floating Card 2: Top-Right "AI Tutor" */}
-              <div className="absolute top-6 -right-3 sm:-right-8 bg-card/95 backdrop-blur-md p-3.5 sm:p-4 rounded-2xl shadow-xl border border-border w-44 sm:w-52 z-20 animate-float-delayed flex items-center justify-between gap-3">
+              <div className="hidden sm:flex absolute top-6 -right-3 sm:-right-8 bg-card/95 backdrop-blur-md p-3.5 sm:p-4 rounded-2xl shadow-xl border border-border w-44 sm:w-52 z-20 animate-float-delayed items-center justify-between gap-3">
                 <div className="flex-1 min-w-0">
                   <h4 className="text-xs sm:text-sm font-bold text-card-foreground leading-tight">
                     AI Socratic Tutor
@@ -145,7 +156,7 @@ export function HeroSection() {
               </div>
 
               {/* Floating Card 3: Middle-Left "Upcoming Quiz" */}
-              <div className="absolute bottom-20 -left-4 sm:-left-12 bg-card/95 backdrop-blur-md p-3.5 sm:p-4 rounded-2xl shadow-xl border border-border w-48 sm:w-56 z-20 animate-float-delayed">
+              <div className="hidden sm:block absolute bottom-20 -left-4 sm:-left-12 bg-card/95 backdrop-blur-md p-3.5 sm:p-4 rounded-2xl shadow-xl border border-border w-48 sm:w-56 z-20 animate-float-delayed">
                 <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1">
                   Upcoming Assessment
                 </span>
@@ -163,7 +174,7 @@ export function HeroSection() {
               </div>
 
               {/* Floating Card 4: Bottom-Right "My Progress" */}
-              <div className="absolute -bottom-6 -right-4 sm:-right-10 bg-card/95 backdrop-blur-md p-3.5 sm:p-4 rounded-2xl shadow-xl border border-border w-48 sm:w-54 z-20 animate-float-slow">
+              <div className="absolute -bottom-3 right-2 sm:-bottom-6 sm:-right-10 bg-card/95 backdrop-blur-md p-3 sm:p-4 rounded-2xl shadow-xl border border-border w-44 sm:w-54 z-20 animate-float-slow">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold text-card-foreground">
                     Quarter Mastery

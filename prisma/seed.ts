@@ -17,7 +17,7 @@ const prisma = new PrismaClient({ adapter });
 async function main() {
   console.log("🌱 Starting HighSchool Tutor database seeding...");
 
-  const adminEmail = process.env.ADMIN_EMAIL || "admin@highschooltutor.ph";
+  const adminEmail = (process.env.ADMIN_EMAIL || "admin@highschooltutor.ph").trim().toLowerCase();
   const adminPassword = process.env.ADMIN_PASSWORD || "Admin2026!";
   const passwordHash = await bcrypt.hash(adminPassword, 10);
 
@@ -36,7 +36,7 @@ async function main() {
       emailVerified: true,
       roles: {
         create: {
-          role: AppRole.ADMIN,
+          role: AppRole.SUPER_ADMIN,
         },
       },
       profile: {
@@ -52,18 +52,18 @@ async function main() {
     },
   });
 
-  // Ensure Admin Role exists
+  // Ensure Super Admin Role exists
   await prisma.userRole.upsert({
     where: {
       userId_role: {
         userId: admin.id,
-        role: AppRole.ADMIN,
+        role: AppRole.SUPER_ADMIN,
       },
     },
     update: {},
     create: {
       userId: admin.id,
-      role: AppRole.ADMIN,
+      role: AppRole.SUPER_ADMIN,
     },
   });
 
@@ -90,6 +90,56 @@ async function main() {
   console.log(`✅ Seeded Admin Account:`);
   console.log(`   Email:    ${adminEmail}`);
   console.log(`   Password: ${adminPassword}`);
+
+  // 1b. Promote any configured additional SUPER_ADMIN_EMAILS if user already exists (e.g., Google OAuth Gmail accounts)
+  const extraSuperAdminEmails = (process.env.SUPER_ADMIN_EMAILS || "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => e && e.includes("@") && e !== adminEmail);
+
+  for (const extraEmail of extraSuperAdminEmails) {
+    const existingExtra = await prisma.user.findFirst({
+      where: { email: { equals: extraEmail, mode: "insensitive" } },
+    });
+    if (!existingExtra) {
+      console.log(`ℹ️ SUPER_ADMIN_EMAILS user not signed up yet (will auto-promote on Google OAuth sign-in): ${extraEmail}`);
+      continue;
+    }
+
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: existingExtra.id },
+        data: { emailVerified: true },
+      }),
+      prisma.userRole.upsert({
+        where: {
+          userId_role: {
+            userId: existingExtra.id,
+            role: AppRole.SUPER_ADMIN,
+          },
+        },
+        update: {},
+        create: {
+          userId: existingExtra.id,
+          role: AppRole.SUPER_ADMIN,
+        },
+      }),
+      prisma.profile.upsert({
+        where: { id: existingExtra.id },
+        update: { hasOnboarded: true },
+        create: {
+          id: existingExtra.id,
+          email: existingExtra.email,
+          fullName: existingExtra.name || "Super Admin",
+          school: "Department of Education - Central Office",
+          gradeLevel: "Staff",
+          track: "Administration",
+          hasOnboarded: true,
+        },
+      }),
+    ]);
+    console.log(`🛡️ Synced SUPER_ADMIN role for existing account: ${existingExtra.email}`);
+  }
 
   // 2. Seed Default Admin Configuration (Pricing & Guardrails)
   const config = await prisma.adminConfig.upsert({

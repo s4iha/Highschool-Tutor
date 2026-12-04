@@ -20,79 +20,34 @@ import { Button } from "@/shared/components/ui/button";
 import { Badge } from "@/shared/components/ui/badge";
 import { Input } from "@/shared/components/ui/input";
 import { useAiPromptsModalStore } from "@/shared/hooks/useAiPromptsModalStore";
+import {
+  classifySubjectDomain,
+  getPromptTemplatesForContext,
+  getTopicPlaceholderForDomain,
+  type PromptTemplateItem,
+  type SubjectDomainArchetype,
+} from "@/features/curriculum/utils/subject-prompt-context";
 
-interface SamplePrompt {
-  id: string;
-  name: string;
-  template: string;
-  category: string;
-}
-
-const SAMPLE_PROMPTS: SamplePrompt[] = [
-  {
-    id: "concept-simplifier",
-    name: "Concept Simplifier",
-    template: 'Explain [Topic] in simple terms as if I am a 14-year-old.',
-    category: "Understanding",
-  },
-  {
-    id: "step-by-step",
-    name: "Step-by-Step Breakdown",
-    template: 'Break down how [Topic/Formula] works step-by-step.',
-    category: "Mechanics",
-  },
-  {
-    id: "real-world-example",
-    name: "Real-World Example",
-    template: 'Give me two real-life examples of [Topic] in everyday action.',
-    category: "Application",
-  },
-  {
-    id: "memory-trick",
-    name: "Memory Trick",
-    template: 'Give me a mnemonic device or memory trick to easily remember [Topic/Date/Formula].',
-    category: "Retention",
-  },
-  {
-    id: "analogy-builder",
-    name: "Analogy Builder",
-    template: 'Create a simple analogy to help me visualize [Topic].',
-    category: "Visualization",
-  },
-  {
-    id: "common-mistakes",
-    name: "Common Mistakes",
-    template: 'What are the most common mistakes students make when solving questions about [Topic]?',
-    category: "Exam Prep",
-  },
-  {
-    id: "self-quiz",
-    name: "Self-Quiz",
-    template: 'Ask me 3 practice questions about [Topic] one at a time, and tell me if my answers are correct.',
-    category: "Testing",
-  },
-  {
-    id: "opposing-views",
-    name: "Opposing Views/Context",
-    template: 'Why is [Topic/Historical Event] important, and what led to it?',
-    category: "Context",
-  },
-  {
-    id: "formula-application",
-    name: "Formula Application",
-    template: 'Show me how to use the formula for [Topic] with a sample practice problem and solution.',
-    category: "Problem Solving",
-  },
-  {
-    id: "summary-takeaways",
-    name: "Summary & Takeaways",
-    template: 'Give me a 3-bullet-point summary of the core ideas behind [Topic].',
-    category: "Review",
-  },
-];
+const DOMAIN_BADGE_LABELS: Record<SubjectDomainArchetype, string> = {
+  quantitative_math: "Math & Quantitative",
+  natural_science: "Natural Science",
+  language_literature: "Language & Literature",
+  social_humanities: "Social Studies & Humanities",
+  values_esp: "Values & Ethics (EsP)",
+  applied_tvl_arts: "Applied TVL, Arts & PE",
+  general: "General Study",
+};
 
 export function AiPromptsHelpModal() {
-  const { isOpen, topic: initialTopic, closeModal } = useAiPromptsModalStore();
+  const {
+    isOpen,
+    topic: initialTopic,
+    subjectSlug,
+    subjectName,
+    grade,
+    questionText,
+    closeModal,
+  } = useAiPromptsModalStore();
   const [topicInput, setTopicInput] = React.useState(initialTopic || "");
   const [prevTopic, setPrevTopic] = React.useState(initialTopic);
   const [copiedId, setCopiedId] = React.useState<string | null>(null);
@@ -102,13 +57,51 @@ export function AiPromptsHelpModal() {
     setTopicInput(initialTopic || "");
   }
 
-  const handleCopy = (prompt: SamplePrompt) => {
-    const activeTopic = topicInput.trim() || "[Topic]";
-    const textToCopy = prompt.template.replace(/\[Topic(?:\/Formula|\/Date\/Formula|\/Historical Event)?\]/g, activeTopic);
+  const domainArchetype = React.useMemo(
+    () => classifySubjectDomain(subjectSlug, subjectName),
+    [subjectSlug, subjectName]
+  );
+
+  const samplePrompts = React.useMemo(
+    () =>
+      getPromptTemplatesForContext({
+        subjectSlug,
+        subjectName,
+        lessonTitle: topicInput || initialTopic,
+        questionText,
+      }),
+    [subjectSlug, subjectName, topicInput, initialTopic, questionText]
+  );
+
+  const topicPlaceholder = React.useMemo(
+    () => getTopicPlaceholderForDomain(subjectSlug, subjectName),
+    [subjectSlug, subjectName]
+  );
+
+  const formatPromptText = React.useCallback(
+    (template: string) => {
+      const activeTopic = topicInput.trim() || "[Topic]";
+      const base = template.replace(
+        /\[Topic(?:\/Formula|\/Date\/Formula|\/Historical Event)?\]/g,
+        activeTopic
+      );
+
+      if (!subjectName) {
+        return base;
+      }
+
+      const subjectContext = grade ? `${subjectName}, ${grade}` : subjectName;
+      return `${base} (Context: ${subjectContext})`;
+    },
+    [topicInput, subjectName, grade]
+  );
+
+  const handleCopy = (prompt: PromptTemplateItem) => {
+    const textToCopy = formatPromptText(prompt.template);
 
     navigator.clipboard.writeText(textToCopy);
     setCopiedId(prompt.id);
-    toast.success(`Copied "${prompt.name}" prompt!`, {
+    toast.success(`Copied "${prompt.label}" prompt!`, {
       description: "Paste this directly into ChatGPT, Claude, Gemini, or Copilot.",
     });
 
@@ -159,9 +152,20 @@ export function AiPromptsHelpModal() {
               <Input
                 value={topicInput}
                 onChange={(e) => setTopicInput(e.target.value)}
-                placeholder="e.g. Rational Functions, Conic Sections, Cell Mitosis..."
+                placeholder={topicPlaceholder}
                 className="text-xs sm:text-sm h-8 bg-background border-border/80 rounded-xl"
               />
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <Badge variant="secondary" className="text-[10px] font-semibold">
+                Mode: {DOMAIN_BADGE_LABELS[domainArchetype]}
+              </Badge>
+              {subjectName && (
+                <Badge variant="outline" className="text-[10px] font-semibold">
+                  {subjectName}
+                  {grade ? ` • ${grade}` : ""}
+                </Badge>
+              )}
             </div>
           </div>
         </div>
@@ -269,7 +273,7 @@ export function AiPromptsHelpModal() {
                   3
                 </span>
                 <h4 className="text-sm font-bold text-foreground">
-                  Step 3: 10 sample prompts to copy and paste
+                  Step 3: {samplePrompts.length} subject-matched prompts to copy and paste
                 </h4>
               </div>
               <span className="text-[11px] text-muted-foreground">
@@ -277,19 +281,18 @@ export function AiPromptsHelpModal() {
               </span>
             </div>
             <p className="text-xs text-muted-foreground">
-              Copy any of these prompts into your AI tool to dive deeper into your quiz topics:
+              Copy any of these prompts into your AI tool to dive deeper into your study topics:
             </p>
 
             <div className="grid grid-cols-1 gap-2.5">
-              {SAMPLE_PROMPTS.map((item, index) => {
+              {samplePrompts.map((item, index) => {
                 const isCopied = copiedId === item.id;
-                const activeTopic = topicInput.trim() || "[Topic]";
-                const displayPrompt = item.template.replace(/\[Topic(?:\/Formula|\/Date\/Formula|\/Historical Event)?\]/g, activeTopic);
+                const displayPrompt = formatPromptText(item.template);
 
                 return (
                   <div
                     key={item.id}
-                    className="p-3.5 rounded-2xl border border-border/60 bg-muted/20 hover:bg-muted/40 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="p-3.5 rounded-2xl border border-border/60 bg-muted/20 hover:bg-muted/40 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 overflow-hidden"
                   >
                     <div className="space-y-1 min-w-0 flex-1">
                       <div className="flex items-center gap-2">
@@ -297,13 +300,13 @@ export function AiPromptsHelpModal() {
                           #{index + 1}
                         </span>
                         <span className="text-xs font-bold text-foreground">
-                          {item.name}
+                          {item.label}
                         </span>
                         <Badge variant="outline" className="text-[9px] py-0 px-1.5 text-muted-foreground">
                           {item.category}
                         </Badge>
                       </div>
-                      <p className="text-xs text-muted-foreground italic font-mono bg-background/60 p-2 rounded-lg border border-border/40 select-all">
+                      <p className="text-xs text-muted-foreground italic font-mono bg-background/60 p-2 rounded-lg border border-border/40 select-all break-words">
                         &quot;{displayPrompt}&quot;
                       </p>
                     </div>
