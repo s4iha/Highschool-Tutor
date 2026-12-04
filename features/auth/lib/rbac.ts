@@ -76,3 +76,33 @@ export function getProtectedPrimaryAdminEmail(): string {
     .trim()
     .toLowerCase();
 }
+
+export function getConfiguredSuperAdminEmails(
+  envValue = process.env.SUPER_ADMIN_EMAILS
+): string[] {
+  const emails = new Set<string>();
+  const primary = getProtectedPrimaryAdminEmail();
+  if (primary) {
+    emails.add(primary);
+  }
+
+  if (envValue) {
+    for (const part of envValue.split(",")) {
+      const normalized = part.trim().toLowerCase();
+      if (normalized && normalized.includes("@")) {
+        emails.add(normalized);
+      }
+    }
+  }
+
+  return Array.from(emails);
+}
+
+export function isConfiguredSuperAdminEmail(
+  email?: string | null,
+  envValue = process.env.SUPER_ADMIN_EMAILS
+): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  return getConfiguredSuperAdminEmails(envValue).includes(normalized);
+}

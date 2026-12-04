@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, Suspense } from "react";
+import { useState, useEffect, useMemo, useRef, Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import { useOnboardingModalStore } from "@/shared/hooks/useOnboardingModalStore";
 import { authClient } from "@/features/auth/lib/auth-client";
+import { mapOAuthErrorCodeToMessage } from "@/features/auth/lib/oauth-errors";
 import { ThemeToggle } from "@/shared/components/layout/ThemeToggle";
 import { isAdminRole } from "@/features/auth/lib/rbac";
 import {
@@ -47,6 +48,7 @@ function AuthPageContent({ type }: AuthPageProps) {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const googleInFlightRef = useRef(false);
   const { openOnboardingModal } = useOnboardingModalStore();
 
   const isLogin = type === "login";
@@ -55,14 +57,17 @@ function AuthPageContent({ type }: AuthPageProps) {
   const passwordsMatch =
     confirmPassword.length > 0 && password === confirmPassword;
 
+  const urlAuthError = searchParams.get("error");
+  const displayedFormError =
+    formError ?? (urlAuthError ? mapOAuthErrorCodeToMessage(urlAuthError) : null);
+
   useEffect(() => {
-    const authError = searchParams.get("error");
-    if (authError) {
+    if (urlAuthError) {
       toast.error("Authentication Notice", {
-        description: decodeURIComponent(authError),
+        description: mapOAuthErrorCodeToMessage(urlAuthError),
       });
     }
-  }, [searchParams]);
+  }, [urlAuthError]);
 
   const authMutation = useMutation({
     mutationFn: async () => {
@@ -71,7 +76,9 @@ function AuthPageContent({ type }: AuthPageProps) {
       if (isLogin) {
         const parsed = loginSchema.safeParse({ email, password, rememberMe });
         if (!parsed.success) {
-          throw new Error(parsed.error.issues[0]?.message || "Invalid email or password.");
+          throw new Error(
+            parsed.error.issues[0]?.message || "Invalid email or password."
+          );
         }
       } else {
         const parsed = registerSchema.safeParse({
@@ -84,7 +91,8 @@ function AuthPageContent({ type }: AuthPageProps) {
         });
         if (!parsed.success) {
           throw new Error(
-            parsed.error.issues[0]?.message || "Please complete all required registration fields."
+            parsed.error.issues[0]?.message ||
+              "Please complete all required registration fields."
           );
         }
       }
@@ -107,7 +115,9 @@ function AuthPageContent({ type }: AuthPageProps) {
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["currentUser"] });
-      queryClient.invalidateQueries({ queryKey: ["student", "dashboard-data"] });
+      queryClient.invalidateQueries({
+        queryKey: ["student", "dashboard-data"],
+      });
 
       toast.success(
         isLogin
@@ -119,7 +129,10 @@ function AuthPageContent({ type }: AuthPageProps) {
       );
       const role = data.user?.role;
       let destination = callbackUrlParam;
-      if (!destination || (destination === "/dashboard" && isAdminRole(role))) {
+      if (
+        !destination ||
+        (destination === "/dashboard" && isAdminRole(role))
+      ) {
         destination = isAdminRole(role) ? "/admin" : "/dashboard";
       }
 
@@ -130,7 +143,8 @@ function AuthPageContent({ type }: AuthPageProps) {
       router.refresh();
     },
     onError: (err: unknown) => {
-      const msg = err instanceof Error ? err.message : "Please check your credentials.";
+      const msg =
+        err instanceof Error ? err.message : "Please check your credentials.";
       setFormError(msg);
       toast.error(isLogin ? "Sign In Failed" : "Registration Failed", {
         description: msg,
@@ -144,17 +158,33 @@ function AuthPageContent({ type }: AuthPageProps) {
   };
 
   const handleGoogleSignIn = async () => {
+    if (
+      googleInFlightRef.current ||
+      isGoogleLoading ||
+      authMutation.isPending
+    ) {
+      return;
+    }
+    googleInFlightRef.current = true;
+    setFormError(null);
+    setIsGoogleLoading(true);
     try {
-      setIsGoogleLoading(true);
       await authClient.signIn.social({
         provider: "google",
         callbackURL: callbackUrlParam || "/dashboard",
+        errorCallbackURL: "/login",
       });
     } catch (err: unknown) {
+      googleInFlightRef.current = false;
       setIsGoogleLoading(false);
-      const msg = err instanceof Error ? err.message : "Failed to authenticate with Google.";
+      const rawMsg =
+        err instanceof Error
+          ? err.message
+          : "Failed to authenticate with Google.";
+      const friendly = mapOAuthErrorCodeToMessage(rawMsg);
+      setFormError(friendly);
       toast.error("Google Sign-In Failed", {
-        description: msg,
+        description: friendly,
       });
     }
   };
@@ -168,13 +198,23 @@ function AuthPageContent({ type }: AuthPageProps) {
   ];
 
   return (
-    <div className="relative min-h-screen w-full bg-background flex items-center justify-center p-2 sm:p-4 md:p-6">
-      <div className="fixed top-4 right-4 sm:top-6 sm:right-6 z-50">
+    <div className="relative min-h-screen w-full bg-background flex items-center justify-center p-2 sm:p-4">
+      <div className="fixed top-3 right-3 sm:top-5 sm:right-5 z-50">
         <ThemeToggle />
       </div>
-      <div className="flex w-full max-w-5xl min-h-[580px] max-h-[94vh] overflow-hidden rounded-3xl bg-card border border-border/40 shadow-2xl">
-        {/* Left Form Section */}
-        <div className="flex w-full flex-col justify-between p-5 sm:p-7 md:p-8 md:w-1/2 relative overflow-y-auto">
+      <div
+        className={`flex w-full rounded-3xl bg-card border border-border/40 shadow-2xl overflow-hidden ${
+          isLogin ? "max-w-5xl min-h-[540px]" : "max-w-md"
+        }`}
+      >
+        {/* Left / Main Form Section */}
+        <div
+          className={`flex w-full flex-col justify-between relative ${
+            isLogin
+              ? "md:w-1/2 p-5 sm:p-7 md:p-8"
+              : "px-5 py-4 sm:px-7 sm:py-5"
+          }`}
+        >
           {/* Header */}
           <div className="flex items-center justify-between gap-2 shrink-0">
             <Link href="/" className="flex items-center gap-2 group">
@@ -211,28 +251,40 @@ function AuthPageContent({ type }: AuthPageProps) {
           </div>
 
           {/* Form Content */}
-          <div className="mx-auto w-full max-w-sm flex flex-col justify-center my-auto py-4">
-            <div className="flex flex-col items-center text-center mb-4 space-y-1">
+          <div
+            className={`mx-auto w-full flex flex-col justify-center my-auto ${
+              isLogin ? "max-w-sm py-4" : "max-w-sm py-2"
+            }`}
+          >
+            <div
+              className={`flex flex-col items-center text-center ${
+                isLogin ? "mb-4 space-y-1" : "mb-2.5 space-y-0.5"
+              }`}
+            >
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground font-heading">
                 {isLogin ? "Welcome back" : "Create your account"}
               </h1>
-              <p className="text-xs text-muted-foreground max-w-xs">
+              <p className="text-xs text-muted-foreground max-w-sm">
                 {isLogin
                   ? "Access your DepEd lessons, AI tutor drills, and review quizzes."
-                  : "Join thousands of JHS & SHS students mastering the Philippine curriculum."}
+                  : "Join JHS & SHS students mastering high school subjects with Socratic AI."}
               </p>
             </div>
 
-            {formError && (
+            {displayedFormError && (
               <div
                 role="alert"
-                className="mb-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive font-medium"
+                className="mb-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive font-medium"
               >
-                {formError}
+                {displayedFormError}
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-3" noValidate>
+            <form
+              onSubmit={handleSubmit}
+              className={isLogin ? "space-y-3" : "space-y-2"}
+              noValidate
+            >
               {/* Honeypot anti-bot field (hidden from human users) */}
               <div className="hidden" aria-hidden="true">
                 <label htmlFor="website">Website</label>
@@ -247,256 +299,308 @@ function AuthPageContent({ type }: AuthPageProps) {
                 />
               </div>
 
-              {!isLogin && (
-                <div className="space-y-1">
-                  <label
-                    htmlFor="auth-fullname"
-                    className="text-xs font-semibold text-foreground ml-0.5"
-                  >
-                    Full Name
-                  </label>
-                  <div className="relative">
-                    <User className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                    <input
-                      id="auth-fullname"
-                      type="text"
-                      required
-                      autoComplete="name"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Juan Dela Cruz"
-                      className="flex h-9 sm:h-10 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="auth-email"
-                  className="text-xs font-semibold text-foreground ml-0.5"
-                >
-                  Email Address
-                </label>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                  <input
-                    id="auth-email"
-                    type="email"
-                    required
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="student@school.edu.ph"
-                    className="flex h-9 sm:h-10 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex items-center justify-between ml-0.5">
-                  <label
-                    htmlFor="auth-password"
-                    className="text-xs font-semibold text-foreground"
-                  >
-                    Password
-                  </label>
-                  {isLogin && (
-                    <Link
-                      href="/forgot-password"
-                      className="text-[11px] font-medium text-muted-foreground hover:text-primary transition-colors"
+              {isLogin ? (
+                <>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="auth-email"
+                      className="text-xs font-semibold text-foreground ml-0.5"
                     >
-                      Forgot password?
-                    </Link>
-                  )}
-                </div>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                  <input
-                    id="auth-password"
-                    type={showPassword ? "text" : "password"}
-                    required
-                    autoComplete={isLogin ? "current-password" : "new-password"}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••••••"
-                    className="flex h-9 sm:h-10 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 pr-10 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-2.5 text-muted-foreground hover:text-foreground transition-colors"
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-
-                {/* Live Password Strength Meter on Registration */}
-                {!isLogin && password.length > 0 && (
-                  <div className="pt-1.5 space-y-1.5">
-                    <div className="flex items-center gap-1.5">
-                      {[1, 2, 3, 4].map((idx) => (
-                        <div
-                          key={idx}
-                          className={`h-1 flex-1 rounded-full transition-colors ${
-                            strength.score >= idx
-                              ? strengthBarColors[strength.score]
-                              : "bg-muted"
-                          }`}
-                        />
-                      ))}
-                      <span className="text-[10px] font-semibold text-muted-foreground ml-1">
-                        {strength.label}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
-                      <span className="flex items-center gap-1">
-                        {strength.rules.minLength ? (
-                          <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
-                        ) : (
-                          <Circle className="h-3 w-3 shrink-0" />
-                        )}
-                        8+ characters
-                      </span>
-                      <span className="flex items-center gap-1">
-                        {strength.rules.hasUpper ? (
-                          <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
-                        ) : (
-                          <Circle className="h-3 w-3 shrink-0" />
-                        )}
-                        Uppercase letter
-                      </span>
-                      <span className="flex items-center gap-1">
-                        {strength.rules.hasLower ? (
-                          <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
-                        ) : (
-                          <Circle className="h-3 w-3 shrink-0" />
-                        )}
-                        Lowercase letter
-                      </span>
-                      <span className="flex items-center gap-1">
-                        {strength.rules.hasNumber ? (
-                          <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
-                        ) : (
-                          <Circle className="h-3 w-3 shrink-0" />
-                        )}
-                        Number (0–9)
-                      </span>
-                      <span className="flex items-center gap-1 col-span-2">
-                        {strength.rules.hasSpecial ? (
-                          <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
-                        ) : (
-                          <Circle className="h-3 w-3 shrink-0" />
-                        )}
-                        Special character (!@#$%...)
-                      </span>
+                      Email Address
+                    </label>
+                    <div className="relative">
+                      <Mail className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                      <input
+                        id="auth-email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="student@school.edu.ph"
+                        className="flex h-9 sm:h-10 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                      />
                     </div>
                   </div>
-                )}
-              </div>
 
-              {!isLogin && (
-                <div className="space-y-1">
-                  <label
-                    htmlFor="auth-confirm-password"
-                    className="text-xs font-semibold text-foreground ml-0.5"
-                  >
-                    Confirm Password
-                  </label>
-                  <div className="relative">
-                    <ShieldCheck className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between ml-0.5">
+                      <label
+                        htmlFor="auth-password"
+                        className="text-xs font-semibold text-foreground"
+                      >
+                        Password
+                      </label>
+                      <Link
+                        href="/forgot-password"
+                        className="text-[11px] font-medium text-muted-foreground hover:text-primary transition-colors"
+                      >
+                        Forgot password?
+                      </Link>
+                    </div>
+                    <div className="relative">
+                      <Lock className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                      <input
+                        id="auth-password"
+                        type={showPassword ? "text" : "password"}
+                        required
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••••••"
+                        className="flex h-9 sm:h-10 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 pr-10 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3 top-2.5 text-muted-foreground hover:text-foreground transition-colors"
+                        aria-label={
+                          showPassword ? "Hide password" : "Show password"
+                        }
+                      >
+                        {showPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center space-x-2 pt-0.5">
                     <input
-                      id="auth-confirm-password"
-                      type={showConfirmPassword ? "text" : "password"}
-                      required
-                      autoComplete="new-password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Re-enter your password"
-                      className="flex h-9 sm:h-10 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 pr-10 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                      type="checkbox"
+                      id="remember"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-border text-primary accent-primary focus:ring-primary"
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      className="absolute right-3 top-2.5 text-muted-foreground hover:text-foreground transition-colors"
-                      aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                    <label
+                      htmlFor="remember"
+                      className="text-[11px] font-medium text-muted-foreground"
                     >
-                      {showConfirmPassword ? (
-                        <EyeOff className="h-4 w-4" />
-                      ) : (
-                        <Eye className="h-4 w-4" />
+                      Remember me for 30 days
+                    </label>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Vertical Single-Column Registration Inputs */}
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="auth-fullname"
+                      className="text-xs font-semibold text-foreground ml-0.5 block"
+                    >
+                      Full Name
+                    </label>
+                    <div className="relative">
+                      <User className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                      <input
+                        id="auth-fullname"
+                        type="text"
+                        required
+                        autoComplete="name"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Juan Dela Cruz"
+                        className="flex h-9 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="auth-email"
+                      className="text-xs font-semibold text-foreground ml-0.5 block"
+                    >
+                      Email Address
+                    </label>
+                    <div className="relative">
+                      <Mail className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                      <input
+                        id="auth-email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="student@school.edu.ph"
+                        className="flex h-9 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between ml-0.5 h-4">
+                      <label
+                        htmlFor="auth-password"
+                        className="text-xs font-semibold text-foreground"
+                      >
+                        Password
+                      </label>
+                      {password.length > 0 && (
+                        <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-0.5 w-14">
+                            {[1, 2, 3, 4].map((idx) => (
+                              <div
+                                key={idx}
+                                className={`h-1 flex-1 rounded-full transition-colors ${
+                                  strength.score >= idx
+                                    ? strengthBarColors[strength.score]
+                                    : "bg-muted"
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          <span className="text-[10px] font-semibold text-foreground leading-none">
+                            {strength.label}
+                          </span>
+                        </div>
                       )}
-                    </button>
+                    </div>
+                    <div className="relative">
+                      <Lock className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                      <input
+                        id="auth-password"
+                        type={showPassword ? "text" : "password"}
+                        required
+                        autoComplete="new-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••••••"
+                        className="flex h-9 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 pr-9 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground transition-colors"
+                        aria-label={
+                          showPassword ? "Hide password" : "Show password"
+                        }
+                      >
+                        {showPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
+                    {/* Permanent Compact 1-Line Password Rules Checklist */}
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5 ml-0.5 text-[10px]">
+                      {[
+                        { ok: strength.rules.minLength, label: "8+" },
+                        { ok: strength.rules.hasUpper, label: "A–Z" },
+                        { ok: strength.rules.hasLower, label: "a–z" },
+                        { ok: strength.rules.hasNumber, label: "0–9" },
+                        { ok: strength.rules.hasSpecial, label: "Symbol" },
+                      ].map((rule) => (
+                        <span
+                          key={rule.label}
+                          className={`inline-flex items-center gap-0.5 transition-colors ${
+                            rule.ok
+                              ? "text-emerald-600 dark:text-emerald-400 font-semibold"
+                              : "text-muted-foreground/75"
+                          }`}
+                        >
+                          {rule.ok ? (
+                            <CheckCircle2 className="h-2.5 w-2.5 shrink-0" />
+                          ) : (
+                            <Circle className="h-2.5 w-2.5 shrink-0" />
+                          )}
+                          {rule.label}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                  {confirmPassword.length > 0 && !passwordsMatch && (
-                    <p className="text-[11px] text-destructive ml-0.5">
-                      Passwords do not match.
-                    </p>
-                  )}
-                </div>
-              )}
 
-              {!isLogin && (
-                <div className="flex items-start space-x-2 pt-0.5">
-                  <input
-                    type="checkbox"
-                    id="accept-terms"
-                    checked={acceptTerms}
-                    onChange={(e) => setAcceptTerms(e.target.checked)}
-                    className="mt-0.5 h-3.5 w-3.5 rounded border-border text-primary accent-primary focus:ring-primary"
-                  />
-                  <label
-                    htmlFor="accept-terms"
-                    className="text-[11px] leading-snug text-muted-foreground"
-                  >
-                    I agree to the{" "}
-                    <Link
-                      href="/terms"
-                      target="_blank"
-                      className="font-semibold text-foreground underline underline-offset-2 hover:text-primary"
-                    >
-                      Terms of Service
-                    </Link>{" "}
-                    and{" "}
-                    <Link
-                      href="/privacy"
-                      target="_blank"
-                      className="font-semibold text-foreground underline underline-offset-2 hover:text-primary"
-                    >
-                      Privacy Policy
-                    </Link>
-                    .
-                  </label>
-                </div>
-              )}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between ml-0.5 h-4">
+                      <label
+                        htmlFor="auth-confirm-password"
+                        className="text-xs font-semibold text-foreground"
+                      >
+                        Confirm Password
+                      </label>
+                      {confirmPassword.length > 0 && !passwordsMatch && (
+                        <span className="text-[10px] font-medium text-destructive leading-none">
+                          Passwords do not match
+                        </span>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <ShieldCheck className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                      <input
+                        id="auth-confirm-password"
+                        type={showConfirmPassword ? "text" : "password"}
+                        required
+                        autoComplete="new-password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="Re-enter password"
+                        className="flex h-9 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 pr-9 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShowConfirmPassword(!showConfirmPassword)
+                        }
+                        className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground transition-colors"
+                        aria-label={
+                          showConfirmPassword
+                            ? "Hide password"
+                            : "Show password"
+                        }
+                      >
+                        {showConfirmPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
 
-              {isLogin && (
-                <div className="flex items-center space-x-2 pt-0.5">
-                  <input
-                    type="checkbox"
-                    id="remember"
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-border text-primary accent-primary focus:ring-primary"
-                  />
-                  <label
-                    htmlFor="remember"
-                    className="text-[11px] font-medium text-muted-foreground"
-                  >
-                    Remember me for 30 days
-                  </label>
-                </div>
+                  {/* Terms Checkbox */}
+                  <div className="flex items-center space-x-2 pt-0.5">
+                    <input
+                      type="checkbox"
+                      id="accept-terms"
+                      checked={acceptTerms}
+                      onChange={(e) => setAcceptTerms(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-border text-primary accent-primary focus:ring-primary shrink-0"
+                    />
+                    <label
+                      htmlFor="accept-terms"
+                      className="text-[11px] leading-snug text-muted-foreground"
+                    >
+                      I agree to the{" "}
+                      <Link
+                        href="/terms"
+                        target="_blank"
+                        className="font-semibold text-foreground underline underline-offset-2 hover:text-primary"
+                      >
+                        Terms of Service
+                      </Link>{" "}
+                      and{" "}
+                      <Link
+                        href="/privacy"
+                        target="_blank"
+                        className="font-semibold text-foreground underline underline-offset-2 hover:text-primary"
+                      >
+                        Privacy Policy
+                      </Link>
+                      .
+                    </label>
+                  </div>
+                </>
               )}
 
               <button
                 type="submit"
                 disabled={authMutation.isPending || isGoogleLoading}
-                className="inline-flex h-9 sm:h-10 w-full mt-2 items-center justify-center gap-2 rounded-xl bg-primary text-xs sm:text-sm font-semibold text-primary-foreground transition-all hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 shadow-md shadow-primary/20"
+                className={`inline-flex w-full mt-1 items-center justify-center gap-2 rounded-xl bg-primary text-xs sm:text-sm font-semibold text-primary-foreground transition-all hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 shadow-md shadow-primary/20 ${
+                  isLogin ? "h-9 sm:h-10" : "h-9"
+                }`}
               >
                 {authMutation.isPending ? (
                   "Processing..."
@@ -505,7 +609,7 @@ function AuthPageContent({ type }: AuthPageProps) {
                 )}
               </button>
 
-              <div className="relative my-2 sm:my-3">
+              <div className="relative my-1.5 sm:my-2">
                 <div className="absolute inset-0 flex items-center">
                   <span className="w-full border-t border-border/60" />
                 </div>
@@ -520,7 +624,9 @@ function AuthPageContent({ type }: AuthPageProps) {
                 type="button"
                 onClick={handleGoogleSignIn}
                 disabled={isGoogleLoading || authMutation.isPending}
-                className="inline-flex h-9 sm:h-10 w-full items-center justify-center gap-2 rounded-xl border border-border/60 bg-background text-xs sm:text-sm font-semibold text-foreground transition-all hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none shadow-xs"
+                className={`inline-flex w-full items-center justify-center gap-2 rounded-xl border border-border/60 bg-background text-xs sm:text-sm font-semibold text-foreground transition-all hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none shadow-xs ${
+                  isLogin ? "h-9 sm:h-10" : "h-9"
+                }`}
               >
                 <svg className="h-4 w-4" viewBox="0 0 24 24">
                   <path
@@ -547,37 +653,46 @@ function AuthPageContent({ type }: AuthPageProps) {
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-2 border-t border-border/40 shrink-0">
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-2 mt-2 border-t border-border/40 shrink-0">
             <span>© 2026 HighSchool Tutor</span>
             <div className="flex items-center gap-3">
-              <Link href="/terms" className="hover:text-foreground transition-colors">
+              <Link
+                href="/terms"
+                className="hover:text-foreground transition-colors"
+              >
                 Terms
               </Link>
-              <Link href="/privacy" className="hover:text-foreground transition-colors">
+              <Link
+                href="/privacy"
+                className="hover:text-foreground transition-colors"
+              >
                 Privacy
               </Link>
             </div>
           </div>
         </div>
 
-        {/* Right Image Section */}
-        <div className="relative hidden w-1/2 md:block rounded-[1.5rem] overflow-hidden m-2.5 ml-0 shadow-inner bg-muted">
-          <Image
-            src="/images/auth-asset.png"
-            alt="HighSchool Tutor Learning Environment"
-            fill
-            className="object-cover transition-transform duration-700 hover:scale-105"
-            priority
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-background/20 to-transparent flex flex-col justify-end p-6 sm:p-8 text-foreground">
-            <h3 className="text-lg sm:text-xl font-bold font-heading">
-              Socratic AI Tutoring for DepEd High Schools
-            </h3>
-            <p className="text-xs text-muted-foreground mt-1 max-w-sm">
-              Tailored explanations, practice quizzes, and multi-dialect tutoring in English and Taglish.
-            </p>
+        {/* Right Image Section (Login only) */}
+        {isLogin && (
+          <div className="relative hidden w-1/2 md:block rounded-[1.5rem] overflow-hidden m-2.5 ml-0 shadow-inner bg-muted">
+            <Image
+              src="/images/auth-asset.png"
+              alt="HighSchool Tutor Learning Environment"
+              fill
+              className="object-cover transition-transform duration-700 hover:scale-105"
+              priority
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-background/20 to-transparent flex flex-col justify-end p-6 sm:p-8 text-foreground">
+              <h3 className="text-lg sm:text-xl font-bold font-heading">
+                Socratic AI Tutoring for DepEd High Schools
+              </h3>
+              <p className="text-xs text-muted-foreground mt-1 max-w-sm">
+                Tailored explanations, practice quizzes, and multi-dialect
+                tutoring in English and Taglish.
+              </p>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
@@ -586,7 +701,9 @@ function AuthPageContent({ type }: AuthPageProps) {
 export function AuthPage({ type }: AuthPageProps) {
   return (
     <Suspense
-      fallback={<div className="h-screen w-full flex items-center justify-center bg-background" />}
+      fallback={
+        <div className="h-screen w-full flex items-center justify-center bg-background" />
+      }
     >
       <AuthPageContent type={type} />
     </Suspense>
