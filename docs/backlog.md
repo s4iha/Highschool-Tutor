@@ -2,6 +2,13 @@
 
 ## [2026-12-04]
 
+### Task 040 (Hotfix) - Self-Contained Container Runtime Scripts & CI Docker Guardrails
+
+- **Root Cause Fixed**: Resolved VPS `cd.yml` runtime failure `Error: Cannot find module '../lib/prisma'` inside the production `runner` image where Next.js standalone builds do not copy `/app/lib` or `/app/features`.
+- **Self-Contained Scripts**: Created `scripts/_prisma.ts` (`createScriptPrisma` using `@prisma/adapter-pg` + `pg.Pool` with clean `disconnect()`) and `scripts/_rbac.ts` (`resolveEffectiveRole`, `classifyRoleChange`, `parseConfiguredSuperAdminEmails`). Refactored `scripts/ensure-admin.ts` (including `SUPER_ADMIN_EMAILS` existing-user sync), `scripts/promote-super-admin.ts`, `scripts/apply-rls-ai-credits.ts`, and `scripts/apply-rls-quiz-sessions.ts` to eliminate all imports outside `scripts/` and `node_modules`.
+- **Multi-Layer Defense**: Added ESLint `no-restricted-imports` rule for `prisma/*.ts` and `scripts/*.ts` (`eslint.config.mjs`), automated Dockerfile/workflow/script isolation & RBAC parity unit tests (`tests/unit/docker-scripts-isolation.test.ts`), `prisma db seed` + `ensure-admin.ts` integration steps, and a dedicated `docker-verify` job in `.github/workflows/ci.yml`.
+- **Verification**: `npm run lint` (0 errors), `npx tsc --noEmit` (0 errors), `npm run test:unit` (`63/63` suites, `402/402` tests), `npm run test:integration` (`5/5` suites, `10/10` tests), `npm run build` (`280/280` static routes), and full local `Dockerfile` `runner` container smoke execution against `postgres:15-alpine`.
+
 ### Task 040 - Platform UX, Strict RBAC, MELCs Alignment & Quality Overhaul
 
 - **Google OAuth `invalid_code` Hardening & Viewport-Fit Registration**: Normalized canonical origin/trustedOrigins, enabled `prompt: "select_account"`, `accountLinking` (`trustedProviders: ["google"]`, `requireLocalEmailVerified: false`), `emailVerified` promotion hook, `onAPIError.errorURL: "/login"`, and client `googleInFlightRef` guard with friendly `/login` error mapping (`features/auth/lib/{auth,oauth-errors,oauth-helpers}.ts`, `AuthPage.tsx`). Redesigned `/register` into a 2-column non-scrollable form fitting `1280×720` and `1440×900` viewports cleanly.

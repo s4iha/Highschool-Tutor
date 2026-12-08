@@ -13,6 +13,34 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
   ]),
+  {
+    files: ["prisma/*.ts", "scripts/*.ts"],
+    ignores: [
+      "scripts/build-melcs-index.ts",
+      "scripts/pregenerate-melcs-lessons.ts",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "@/*",
+                "../lib/*",
+                "../features/*",
+                "../app/*",
+                "../shared/*",
+                "../providers/*",
+              ],
+              message:
+                "Production container scripts must be self-contained. Standalone Docker runner containers do not copy app source directories; use ./_prisma, ./_rbac, or node_modules directly.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ]);
 
 export default eslintConfig;
