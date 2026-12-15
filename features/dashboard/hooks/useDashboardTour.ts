@@ -5,6 +5,7 @@ import { driver, type DriveStep } from "driver.js";
 import "driver.js/dist/driver.css";
 import { completeTourAction } from "../actions/dashboard.actions";
 import type { UserData } from "@/features/auth/hooks/useUser";
+import { isAdminRole } from "@/features/auth/lib/rbac";
 
 interface UseDashboardTourProps {
   user: UserData | null;
@@ -133,7 +134,7 @@ export function useDashboardTour({ user, onTourComplete }: UseDashboardTourProps
 
   // Automatically launch tour if user has onboarded profile but hasn't completed tour
   useEffect(() => {
-    if (!user || user.role === "ADMIN") return;
+    if (!user || isAdminRole(user.role)) return;
     if (!user.profile?.hasOnboarded) return;
 
     // Check if tour was already finished on server or localStorage

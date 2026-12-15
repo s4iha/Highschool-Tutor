@@ -171,7 +171,7 @@ function AuthPageContent({ type }: AuthPageProps) {
     try {
       await authClient.signIn.social({
         provider: "google",
-        callbackURL: callbackUrlParam || "/dashboard",
+        callbackURL: callbackUrlParam || "/",
         errorCallbackURL: "/login",
       });
     } catch (err: unknown) {

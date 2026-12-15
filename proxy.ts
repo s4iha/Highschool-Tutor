@@ -101,8 +101,8 @@ export async function proxy(request: NextRequest) {
           // Token is invalid, check if better auth token is present
         }
       }
-      if (betterAuthToken) {
-        return withReferralCookie(NextResponse.redirect(new URL("/dashboard", request.url)));
+      if (betterAuthToken && (pathname === "/login" || pathname === "/register")) {
+        return withReferralCookie(NextResponse.redirect(new URL("/", request.url)));
       }
     }
   }

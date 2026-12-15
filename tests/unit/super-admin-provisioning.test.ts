@@ -1,3 +1,6 @@
+import * as fs from "fs";
+import * as path from "path";
+import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
   getConfiguredSuperAdminEmails,
@@ -62,6 +65,11 @@ jest.mock("@/features/auth/services/auth-email.service", () => ({
 
 jest.mock("@/lib/jwt", () => ({
   signToken: jest.fn().mockResolvedValue("mock-jwt-token"),
+}));
+
+jest.mock("jose", () => ({
+  jwtVerify: jest.fn(),
+  SignJWT: jest.fn(),
 }));
 
 describe("Production SUPER_ADMIN Provisioning for Existing Gmail Accounts", () => {
@@ -190,5 +198,50 @@ describe("Production SUPER_ADMIN Provisioning for Existing Gmail Accounts", () =
         }),
       })
     );
+  });
+
+  it("uses isAdminRole (supporting SUPER_ADMIN) in dashboard header, access guard, and tour, and routes Google OAuth via /", () => {
+    const repoRoot = path.resolve(__dirname, "../..");
+    const headerSrc = fs.readFileSync(
+      path.join(repoRoot, "features/dashboard/components/DashboardHeader.tsx"),
+      "utf-8"
+    );
+    const dashboardSrc = fs.readFileSync(
+      path.join(repoRoot, "features/dashboard/components/StudentDashboardView.tsx"),
+      "utf-8"
+    );
+    const tourSrc = fs.readFileSync(
+      path.join(repoRoot, "features/dashboard/hooks/useDashboardTour.ts"),
+      "utf-8"
+    );
+    const authPageSrc = fs.readFileSync(
+      path.join(repoRoot, "features/auth/components/AuthPage.tsx"),
+      "utf-8"
+    );
+
+    expect(headerSrc).toContain("isAdminRole(user?.role)");
+    expect(headerSrc).not.toContain('user?.role === "ADMIN"');
+    expect(dashboardSrc).toContain("isAdminRole(user?.role)");
+    expect(dashboardSrc).not.toContain('user?.role === "ADMIN"');
+    expect(tourSrc).toContain("isAdminRole(user.role)");
+    expect(tourSrc).not.toContain('user.role === "ADMIN"');
+    expect(authPageSrc).toContain('callbackURL: callbackUrlParam || "/"');
+  });
+
+  it("allows Better Auth Google OAuth sessions on / to reach HomePage role-based redirect instead of forcing /dashboard", async () => {
+    const { proxy } = await import("@/proxy");
+
+    const homeReq = new NextRequest("http://localhost:3000/", {
+      headers: { cookie: "better-auth.session_token=tok_123" },
+    });
+    const homeRes = await proxy(homeReq);
+    expect(homeRes.status).toBe(200);
+
+    const loginReq = new NextRequest("http://localhost:3000/login", {
+      headers: { cookie: "better-auth.session_token=tok_123" },
+    });
+    const loginRes = await proxy(loginReq);
+    expect(loginRes.status).toBe(307);
+    expect(new URL(loginRes.headers.get("location")!).pathname).toBe("/");
   });
 });

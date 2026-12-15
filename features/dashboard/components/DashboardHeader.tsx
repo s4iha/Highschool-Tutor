@@ -7,6 +7,7 @@ import { Menu, Sun, Moon, ShieldAlert } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useDashboardStore } from "../hooks/useDashboardStore";
 import { useUser } from "@/features/auth/hooks/useUser";
+import { isAdminRole } from "@/features/auth/lib/rbac";
 import { NotificationBell } from "@/shared/components/NotificationBell";
 
 const emptySubscribe = () => () => {};
@@ -103,8 +104,8 @@ export default function DashboardHeader() {
         {/* Modern Notification Bell */}
         <NotificationBell variant="student" />
 
-        {/* Admin Switcher for ADMIN role */}
-        {user?.role === "ADMIN" && (
+        {/* Admin Switcher for ADMIN / SUPER_ADMIN roles */}
+        {isAdminRole(user?.role) && (
           <Link
             href="/admin"
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary text-primary-foreground font-bold text-xs shadow-xs hover:bg-primary/90 transition-colors"
