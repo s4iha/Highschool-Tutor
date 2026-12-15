@@ -13,7 +13,8 @@
   - Updated `prisma/seed.ts` (`adminConfig.upsert` -> `update: {}`) and reused `parseConfiguredSuperAdminEmails` from `scripts/_rbac.ts`.
   - Hardened `parseConfiguredSuperAdminEmails` (`scripts/_rbac.ts`) and `getConfiguredSuperAdminEmails` (`features/auth/lib/rbac.ts`) in parity, added `emailVerified: true` + allowlist count logging in `scripts/ensure-admin.ts`, and added 1-time `SUPER_ADMIN` creation promotion in `app/api/auth/register/route.ts` and `features/auth/lib/auth.ts` (`user.create.after`).
   - Added tests in `tests/unit/docker-scripts-isolation.test.ts` and `tests/unit/super-admin-provisioning.test.ts`.
-- **Verification**: `npm run lint` (0 errors), `npx tsc --noEmit` (0 errors), `npm run test:unit` (`63/63` suites, `406/406` tests), `npm run test:integration` (`5/5` suites, `10/10` tests), `npm run build` (`280/280` routes), and Playwright E2E (`11/11` tests on isolated port `3010`, avoiding an unrelated server running on local port `3000`).
+  - Fixed `SUPER_ADMIN` UI/routing checks in `features/dashboard/components/DashboardHeader.tsx`, `features/dashboard/components/StudentDashboardView.tsx`, `features/dashboard/hooks/useDashboardTour.ts`, `features/auth/components/AuthPage.tsx`, and `proxy.ts` so `SUPER_ADMIN` Google OAuth logins route through `/` to `/admin` and retain the Admin Console switcher & full access on `/dashboard`.
+- **Verification**: `npm run lint` (0 errors), `npx tsc --noEmit` (0 errors), `npm run test:unit` (`63/63` suites, `408/408` tests), `npm run test:integration` (`5/5` suites, `10/10` tests), `npm run build` (`280/280` routes), and Playwright E2E (`11/11` tests on isolated port `3010`, avoiding an unrelated server running on local port `3000`).
 
 ## [2026-12-04]
 

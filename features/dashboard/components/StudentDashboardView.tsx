@@ -27,6 +27,7 @@ import {
 import { useDashboardStore, DashboardTab } from "../hooks/useDashboardStore";
 import { useUpgradeModalStore } from "@/shared/hooks/useUpgradeModalStore";
 import { useUser } from "@/features/auth/hooks/useUser";
+import { isAdminRole } from "@/features/auth/lib/rbac";
 import { useDashboardData } from "../hooks/useDashboardData";
 import { useDashboardTour } from "../hooks/useDashboardTour";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -64,7 +65,7 @@ export default function StudentDashboardView({
   }, [user?.createdAt, trialDurationDays, user?.subscription]);
 
   const hasFullAccess =
-    user?.role === "ADMIN" ||
+    isAdminRole(user?.role) ||
     user?.subscription?.status === "ACTIVE" ||
     trialStatus.isTrialActive;
 
