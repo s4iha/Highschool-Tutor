@@ -2,6 +2,18 @@
 
 ## [2026-12-15]
 
+### Task 042 - Resilient Quiz & Lesson JSON Parsing and Generation Recovery
+
+- **Root Cause Resolved**:
+  - `extractJsonPayload` in `features/curriculum/api/gemini-service.ts` only stripped strictly anchored `^```json ... ```$` fences, causing `JSON.parse` to throw `Unexpected non-whitespace character after JSON at position ...` whenever upstream Gemini or OpenRouter responses (especially OpenRouter `ARRAY` schemas without `response_format`) included trailing commentary, preamble text, extra fences, or concatenated JSON blocks.
+  - `callGemini` only retried/failed over on HTTP/network errors rather than HTTP 200 malformed/truncated/schema-invalid responses, `callGeminiWithModel` only read `candidates[0].content.parts[0].text`, and `generateQuizForLesson` discarded valid earlier batches when a later batch failed.
+- **Changes Implemented**:
+  - Upgraded `features/curriculum/api/gemini-service.ts` with balanced JSON scanning (`extractBalancedJsonBlocks`), syntax repair (`repairJsonText` for trailing commas, raw newlines/control chars in strings, and unescaped LaTeX backslashes), concatenated array merging + truncated array element salvage (`parseJsonArrayWithRecovery`, `parseJsonObjectWithRecovery`), multi-part non-thought joining + `finishReason` tracking in `callGeminiWithModel`, and `callGeminiStructured` for HTTP 200 parse/Zod retry and primary -> fallback -> OpenRouter failover.
+  - Hardened `generateQuizForLesson` with per-item `quizQuestionSchema.safeParse` filtering, adaptive batch-size halving on `StructuredAiOutputError`, and partial-pool survival across batches; hardened `generateLessonsForSubject`, `generateLessonContentWithGemini`, and `batchTranslateQuizQuestion` with the same structured recovery pipeline.
+  - Added `sanitizeAiActionError` (`features/curriculum/utils/ai-error.ts`) across `curriculum.actions.ts`, `quiz-session.actions.ts`, and `lesson-material.actions.ts`, added partial-pool guards in `getQuizAction`, and stopped `QuizRunner.tsx` from triggering a redundant second `getQuizAction` call when `createQuizSessionAction` fails.
+  - Added regression tests in `tests/unit/structuredJsonResilience.test.ts` and tracked work in `docs/tasks/TASK-042-resilient-quiz-and-lesson-json-parsing.md`.
+- **Verification**: `npm run lint` (0 errors), `npx tsc --noEmit` (0 errors), `npm run test:unit` (`64/64` suites, `422/422` tests), `npm run test:integration` (`5/5` suites, `10/10` tests), and `npm run build` (`280/280` routes).
+
 ### Task 041 - Production Deployment Sync & 1-Time Super Admin Provisioning Fixes
 
 - **Root Causes Resolved**:
