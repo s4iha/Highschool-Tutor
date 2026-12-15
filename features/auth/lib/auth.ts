@@ -6,6 +6,7 @@ import {
   handleGoogleAccountCreated,
   resolveOAuthBaseURL,
 } from "./oauth-helpers";
+import { isConfiguredSuperAdminEmail } from "./rbac";
 
 const resolvedBaseURL = resolveOAuthBaseURL();
 const trustedOrigins = buildTrustedOrigins(resolvedBaseURL);
@@ -50,14 +51,15 @@ export const auth = betterAuth({
       create: {
         after: async (user) => {
           try {
+            const isSuperAdmin = isConfiguredSuperAdminEmail(user.email);
             await prisma.profile.upsert({
               where: { id: user.id },
-              update: {},
+              update: isSuperAdmin ? { hasOnboarded: true } : {},
               create: {
                 id: user.id,
                 email: user.email,
                 fullName: user.name || "",
-                hasOnboarded: false,
+                hasOnboarded: isSuperAdmin,
               },
             });
             await prisma.userRole.upsert({
@@ -73,6 +75,21 @@ export const auth = betterAuth({
                 role: "STUDENT",
               },
             });
+            if (isSuperAdmin) {
+              await prisma.userRole.upsert({
+                where: {
+                  userId_role: {
+                    userId: user.id,
+                    role: "SUPER_ADMIN",
+                  },
+                },
+                update: {},
+                create: {
+                  userId: user.id,
+                  role: "SUPER_ADMIN",
+                },
+              });
+            }
           } catch (err) {
             console.error("Error in Better Auth user.create.after hook:", err);
           }

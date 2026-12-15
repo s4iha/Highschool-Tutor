@@ -68,16 +68,20 @@ export function classifyRoleChange(
 }
 
 /**
- * Parses comma-separated Super Admin emails from SUPER_ADMIN_EMAILS.
+ * Parses comma-, semicolon-, or whitespace-separated Super Admin emails from SUPER_ADMIN_EMAILS,
+ * tolerating optional surrounding quotes in .env values.
  */
 export function parseConfiguredSuperAdminEmails(
   envValue = process.env.SUPER_ADMIN_EMAILS
 ): string[] {
   if (!envValue) return [];
 
+  const cleaned = envValue.trim().replace(/^["']+|["']+$/g, "");
+  if (!cleaned) return [];
+
   const emails = new Set<string>();
-  for (const part of envValue.split(",")) {
-    const normalized = part.trim().toLowerCase();
+  for (const part of cleaned.split(/[,;\s]+/)) {
+    const normalized = part.trim().replace(/^["']+|["']+$/g, "").toLowerCase();
     if (normalized && normalized.includes("@")) {
       emails.add(normalized);
     }

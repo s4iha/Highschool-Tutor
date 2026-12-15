@@ -1,5 +1,20 @@
 # Project Backlog & Change Log
 
+## [2026-12-15]
+
+### Task 041 - Production Deployment Sync & 1-Time Super Admin Provisioning Fixes
+
+- **Root Causes Resolved**:
+  - `.github/workflows/cd.yml` never copied `docker-compose.prod.yml` to `/opt/highschool-tutor`, so production containers missed `SUPER_ADMIN_EMAILS` and new env mappings even when CD passed cleanly; it also deployed the mutable `:latest` tag without verifying container health.
+  - `prisma/seed.ts` overwrote `AdminConfig` (`default_config`) back to hardcoded defaults on every `db-migrate` run.
+  - `SUPER_ADMIN_EMAILS` parsing did not tolerate quotes/semicolons/whitespace, `scripts/ensure-admin.ts` did not verify email or log allowlist count, and credentials registration (`POST /api/auth/register` + Better Auth `user.create.after`) did not promote allowlisted emails once at creation.
+- **Changes Implemented**:
+  - Updated `.github/workflows/cd.yml` (`deploy-to-vps`) to check out the repo, atomically sync `docker-compose.prod.yml` onto `/opt/highschool-tutor` (preserving `.env` and `backups/`), pull and deploy the immutable `${{ github.sha }}` image, wait for `highschool-tutor-app` healthcheck, log container image metadata, and run `prisma migrate deploy` + `npx tsx scripts/ensure-admin.ts --reset-password`.
+  - Updated `prisma/seed.ts` (`adminConfig.upsert` -> `update: {}`) and reused `parseConfiguredSuperAdminEmails` from `scripts/_rbac.ts`.
+  - Hardened `parseConfiguredSuperAdminEmails` (`scripts/_rbac.ts`) and `getConfiguredSuperAdminEmails` (`features/auth/lib/rbac.ts`) in parity, added `emailVerified: true` + allowlist count logging in `scripts/ensure-admin.ts`, and added 1-time `SUPER_ADMIN` creation promotion in `app/api/auth/register/route.ts` and `features/auth/lib/auth.ts` (`user.create.after`).
+  - Added tests in `tests/unit/docker-scripts-isolation.test.ts` and `tests/unit/super-admin-provisioning.test.ts`.
+- **Verification**: `npm run lint` (0 errors), `npx tsc --noEmit` (0 errors), `npm run test:unit` (`63/63` suites, `406/406` tests), `npm run test:integration` (`5/5` suites, `10/10` tests), `npm run build` (`280/280` routes), and Playwright E2E (`11/11` tests on isolated port `3010`, avoiding an unrelated server running on local port `3000`).
+
 ## [2026-12-04]
 
 ### Task 040 (Hotfix) - Self-Contained Container Runtime Scripts & CI Docker Guardrails

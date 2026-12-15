@@ -5,6 +5,7 @@ import { PrismaClient, AppRole, AnnouncementType, AudienceType, SubPlan, SubStat
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 import bcrypt from "bcryptjs";
+import { parseConfiguredSuperAdminEmails } from "../scripts/_rbac";
 
 const connectionString =
   process.env.DATABASE_URL ||
@@ -92,10 +93,11 @@ async function main() {
   console.log(`   Password: ${adminPassword}`);
 
   // 1b. Promote any configured additional SUPER_ADMIN_EMAILS if user already exists (e.g., Google OAuth Gmail accounts)
-  const extraSuperAdminEmails = (process.env.SUPER_ADMIN_EMAILS || "")
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter((e) => e && e.includes("@") && e !== adminEmail);
+  const extraSuperAdminEmails = parseConfiguredSuperAdminEmails(
+    process.env.SUPER_ADMIN_EMAILS
+  ).filter((e) => e !== adminEmail);
+
+  console.log(`📋 Configured extra SUPER_ADMIN_EMAILS count: ${extraSuperAdminEmails.length}`);
 
   for (const extraEmail of extraSuperAdminEmails) {
     const existingExtra = await prisma.user.findFirst({
@@ -141,24 +143,10 @@ async function main() {
     console.log(`🛡️ Synced SUPER_ADMIN role for existing account: ${existingExtra.email}`);
   }
 
-  // 2. Seed Default Admin Configuration (Pricing & Guardrails)
+  // 2. Seed Default Admin Configuration (Pricing & Guardrails) without overwriting live production values
   const config = await prisma.adminConfig.upsert({
     where: { id: "default_config" },
-    update: {
-      monthlyPricePhp: 299,
-      annualPricePhp: 2999,
-      maxTrialSubjects: 3,
-      maxFreeLessons: 3,
-      targetLessonsPerSubject: 8,
-      trialDurationDays: 30,
-      availableQuestionCounts: "5, 10, 15, 20",
-      gcashReceiverNumber: "0917-888-4321",
-      gcashAccountName: "HIGHSCHOOL TUTOR PH",
-      mayaReceiverNumber: "0918-999-8765",
-      mayaAccountName: "HIGHSCHOOL TUTOR PH",
-      enableAiTutorTrial: true,
-      promoDiscountPercent: 20,
-    },
+    update: {},
     create: {
       id: "default_config",
       monthlyPricePhp: 299,
