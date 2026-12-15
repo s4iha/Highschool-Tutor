@@ -123,6 +123,10 @@ async function main() {
     process.env.SUPER_ADMIN_EMAILS
   ).filter((email) => email !== adminEmail);
 
+  console.log(
+    `📋 Configured extra SUPER_ADMIN_EMAILS count: ${extraSuperAdminEmails.length}`
+  );
+
   for (const extraEmail of extraSuperAdminEmails) {
     const extraUser = await prisma.user.findFirst({
       where: {
@@ -139,6 +143,13 @@ async function main() {
         `ℹ️ SUPER_ADMIN_EMAILS entry ${extraEmail} has not signed in yet; will be promoted on first sign-in.`
       );
       continue;
+    }
+
+    if (!extraUser.emailVerified) {
+      await prisma.user.update({
+        where: { id: extraUser.id },
+        data: { emailVerified: true },
+      });
     }
 
     await prisma.userRole.upsert({

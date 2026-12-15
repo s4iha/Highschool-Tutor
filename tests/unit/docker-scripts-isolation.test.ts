@@ -213,5 +213,39 @@ describe("Docker runner script isolation & parity", () => {
         " Alice@Gmail.com, invalid-email , bob@school.edu.ph, alice@gmail.com "
       )
     ).toEqual(["alice@gmail.com", "bob@school.edu.ph"]);
+
+    expect(
+      parseConfiguredSuperAdminEmails(
+        ' "Owner@Gmail.com"; co-admin@school.edu.ph \n admin@gmail.com '
+      )
+    ).toEqual([
+      "owner@gmail.com",
+      "co-admin@school.edu.ph",
+      "admin@gmail.com",
+    ]);
+  });
+
+  it("ensures cd.yml syncs docker-compose.prod.yml, deploys immutable github.sha image, and waits for app health", () => {
+    const cdYml = fs.readFileSync(
+      path.join(REPO_ROOT, ".github/workflows/cd.yml"),
+      "utf-8"
+    );
+
+    expect(cdYml).toContain("docker-compose.prod.yml");
+    expect(cdYml).toContain("COMPOSE_B64");
+    expect(cdYml).toContain(":${{ github.sha }}");
+    expect(cdYml).toContain("highschool-tutor-app");
+    expect(cdYml).toContain("scripts/ensure-admin.ts");
+  });
+
+  it("ensures prisma/seed.ts does not overwrite live AdminConfig settings on deploy", () => {
+    const seedTs = fs.readFileSync(
+      path.join(REPO_ROOT, "prisma/seed.ts"),
+      "utf-8"
+    );
+
+    expect(seedTs).toMatch(
+      /adminConfig\.upsert\(\{\s*where:\s*\{\s*id:\s*"default_config"\s*\},\s*update:\s*\{\}/
+    );
   });
 });

@@ -87,8 +87,9 @@ export function getConfiguredSuperAdminEmails(
   }
 
   if (envValue) {
-    for (const part of envValue.split(",")) {
-      const normalized = part.trim().toLowerCase();
+    const cleaned = envValue.trim().replace(/^["']+|["']+$/g, "");
+    for (const part of cleaned.split(/[,;\s]+/)) {
+      const normalized = part.trim().replace(/^["']+|["']+$/g, "").toLowerCase();
       if (normalized && normalized.includes("@")) {
         emails.add(normalized);
       }

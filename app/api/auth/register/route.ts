@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { signToken } from "@/lib/jwt";
-import { resolveEffectiveRole } from "@/features/auth/lib/rbac";
+import {
+  isConfiguredSuperAdminEmail,
+  resolveEffectiveRole,
+} from "@/features/auth/lib/rbac";
 import { registerSchema } from "@/features/auth/schemas/auth.schema";
 import { isDisposableEmail } from "@/features/auth/utils/disposable-domains";
 import {
@@ -78,44 +81,47 @@ export async function POST(req: Request) {
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
+    const isSuperAdmin = isConfiguredSuperAdminEmail(email);
 
     const user = await prisma.user.create({
       data: {
         email,
         passwordHash,
         name: fullName,
-        emailVerified: false,
+        emailVerified: isSuperAdmin,
         termsAcceptedAt: new Date(),
         roles: {
           create: {
-            role: "STUDENT",
+            role: isSuperAdmin ? "SUPER_ADMIN" : "STUDENT",
           },
         },
         profile: {
           create: {
             email,
             fullName,
-            hasOnboarded: false,
+            hasOnboarded: isSuperAdmin,
           },
         },
       },
       include: { profile: true, roles: true },
     });
 
-    // Non-blocking soft email verification dispatch
-    try {
-      const verifyToken = await createVerificationToken(
-        "verify-email",
-        email,
-        EMAIL_VERIFICATION_TTL_MS
-      );
-      await sendVerificationEmail({
-        to: email,
-        name: fullName,
-        token: verifyToken,
-      });
-    } catch (emailErr) {
-      console.error("[Register] Soft verification email error:", emailErr);
+    // Non-blocking soft email verification dispatch (skip if already verified as Super Admin)
+    if (!isSuperAdmin) {
+      try {
+        const verifyToken = await createVerificationToken(
+          "verify-email",
+          email,
+          EMAIL_VERIFICATION_TTL_MS
+        );
+        await sendVerificationEmail({
+          to: email,
+          name: fullName,
+          token: verifyToken,
+        });
+      } catch (emailErr) {
+        console.error("[Register] Soft verification email error:", emailErr);
+      }
     }
 
     const role = resolveEffectiveRole(user.roles);

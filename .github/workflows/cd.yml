@@ -65,18 +65,28 @@ jobs:
     needs: build-and-publish
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Encode Production Compose File
+        id: compose_payload
+        run: |
+          COMPOSE_B64=$(base64 -w 0 docker-compose.prod.yml)
+          echo "compose_b64=$COMPOSE_B64" >> "$GITHUB_OUTPUT"
+
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.2.5
         env:
           GHCR_USERNAME: ${{ github.actor }}
           GHCR_PAT: ${{ secrets.GHCR_PAT }}
-          DEPLOY_IMAGE: ${{ needs.build-and-publish.outputs.image_path }}:${{ needs.build-and-publish.outputs.docker_tag }}
+          DEPLOY_IMAGE: ${{ needs.build-and-publish.outputs.image_path }}:${{ github.sha }}
+          COMPOSE_B64: ${{ steps.compose_payload.outputs.compose_b64 }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           password: ${{ secrets.VPS_PASSWORD }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          envs: GHCR_USERNAME,GHCR_PAT,DEPLOY_IMAGE
+          envs: GHCR_USERNAME,GHCR_PAT,DEPLOY_IMAGE,COMPOSE_B64
           script: |
             set -euo pipefail
             DOCKER_CONFIG_DIR=$(mktemp -d)
@@ -88,12 +98,50 @@ jobs:
             if [ -n "$GHCR_PAT" ]; then
               echo "$GHCR_PAT" | docker --config "$DOCKER_CONFIG_DIR" login ghcr.io -u "$GHCR_USERNAME" --password-stdin
             fi
+
+            mkdir -p /opt/highschool-tutor
             cd /opt/highschool-tutor
-            DOCKER_IMAGE="${DEPLOY_IMAGE:-ghcr.io/s4iha/highschool-tutor:latest}" docker --config "$DOCKER_CONFIG_DIR" compose -f docker-compose.prod.yml --env-file .env up -d --pull always
+
+            if [ ! -f .env ]; then
+              echo "❌ Missing /opt/highschool-tutor/.env on VPS." >&2
+              exit 1
+            fi
+
+            # Always sync docker-compose.prod.yml from repo without touching .env or backups/
+            printf '%s' "$COMPOSE_B64" | base64 -d > docker-compose.prod.yml.tmp
+            mv docker-compose.prod.yml.tmp docker-compose.prod.yml
+            echo "==> Synced docker-compose.prod.yml ($(sha256sum docker-compose.prod.yml | awk '{print $1}'))"
+
+            echo "==> Deploying immutable image: $DEPLOY_IMAGE"
+            export DOCKER_IMAGE="$DEPLOY_IMAGE"
+            docker --config "$DOCKER_CONFIG_DIR" compose -f docker-compose.prod.yml --env-file .env pull db-migrate app
+            docker --config "$DOCKER_CONFIG_DIR" compose -f docker-compose.prod.yml --env-file .env up -d --remove-orphans
+
+            echo "==> Waiting for highschool-tutor-app healthcheck..."
+            for i in $(seq 1 30); do
+              STATUS=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' highschool-tutor-app 2>/dev/null || echo "missing")
+              if [ "$STATUS" = "healthy" ]; then
+                echo "✅ highschool-tutor-app is healthy."
+                break
+              fi
+              if [ "$STATUS" = "unhealthy" ] || [ "$STATUS" = "exited" ] || [ "$STATUS" = "dead" ]; then
+                echo "❌ highschool-tutor-app failed to start (status: $STATUS)." >&2
+                docker logs --tail 50 highschool-tutor-app || true
+                exit 1
+              fi
+              if [ "$i" = "30" ]; then
+                echo "❌ Timed out waiting for highschool-tutor-app health (last status: $STATUS)." >&2
+                docker logs --tail 50 highschool-tutor-app || true
+                exit 1
+              fi
+              sleep 2
+            done
+
+            echo "==> Running container image verification:"
+            docker inspect --format 'Container={{.Name}} Image={{.Config.Image}} ImageID={{.Image}}' highschool-tutor-app
 
             # Apply pending database migrations and sync Super Admin automatically
             echo "==> Applying Prisma database migrations..."
-            sleep 3
             docker --config "$DOCKER_CONFIG_DIR" compose -f docker-compose.prod.yml --env-file .env exec -T app npx prisma migrate deploy
             echo "==> Synchronizing Super Admin account..."
             docker --config "$DOCKER_CONFIG_DIR" compose -f docker-compose.prod.yml --env-file .env exec -T app npx tsx scripts/ensure-admin.ts --reset-password
