@@ -15,6 +15,7 @@ import {
 import { CURRENT_MELC_VERSION, type LessonMelcBundle } from "../types/melcs.types";
 import { runSingleFlight } from "../utils/single-flight";
 import { resolveEffectiveTargetLessons } from "@/features/settings/lib/public-config.server";
+import { sanitizeAiActionError } from "../utils/ai-error";
 
 export interface LessonMaterialData {
   id?: string;
@@ -544,7 +545,7 @@ export async function generateLessonMaterialAiAction(
     console.error("Error auto-generating lesson material:", error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Failed to generate lesson material",
+      error: sanitizeAiActionError(error, "Failed to generate lesson material. Please try again."),
     };
   }
 }

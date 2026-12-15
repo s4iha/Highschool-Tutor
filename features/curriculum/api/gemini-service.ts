@@ -23,13 +23,292 @@ export interface CallGeminiOptions {
   fetchFn?: typeof fetch;
 }
 
-export function extractJsonPayload(raw: string): string {
-  const trimmed = raw.trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i);
-  if (fenced && fenced[1] !== undefined) {
-    return fenced[1].trim();
+export class StructuredAiOutputError extends Error {
+  constructor(
+    message: string,
+    public readonly diagnostic?: string
+  ) {
+    super(message);
+    this.name = "StructuredAiOutputError";
   }
-  return trimmed;
+}
+
+function stripFenceWrapper(raw: string): string {
+  const cleaned = raw.replace(/^\uFEFF/, "").trim();
+  const anchored = cleaned.match(/^```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i);
+  if (anchored && anchored[1] !== undefined) {
+    return anchored[1].trim();
+  }
+  const anywhere = cleaned.match(/```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```/i);
+  if (anywhere && anywhere[1] !== undefined) {
+    const inner = anywhere[1].trim();
+    if (inner.startsWith("{") || inner.startsWith("[")) {
+      return inner;
+    }
+  }
+  return cleaned;
+}
+
+/**
+ * Scans arbitrary model output for balanced top-level JSON objects/arrays (`{...}` or `[...]`),
+ * properly respecting string literals and escape sequences.
+ */
+export function extractBalancedJsonBlocks(raw: string): string[] {
+  const blocks: string[] = [];
+  const len = raw.length;
+
+  for (let start = 0; start < len; start++) {
+    const open = raw[start];
+    if (open !== "{" && open !== "[") {
+      continue;
+    }
+
+    const stack: string[] = [open === "{" ? "}" : "]"];
+    let inString = false;
+    let escaped = false;
+    let matchedEnd = -1;
+
+    for (let i = start + 1; i < len; i++) {
+      const ch = raw[i];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === "\\") {
+          escaped = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+        continue;
+      }
+
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === "{") {
+        stack.push("}");
+      } else if (ch === "[") {
+        stack.push("]");
+      } else if (ch === "}" || ch === "]") {
+        if (stack[stack.length - 1] !== ch) {
+          // Mismatched bracket (likely prose like `[Note] ...`); abort this candidate.
+          break;
+        }
+        stack.pop();
+        if (stack.length === 0) {
+          matchedEnd = i;
+          break;
+        }
+      }
+    }
+
+    if (matchedEnd !== -1) {
+      blocks.push(raw.slice(start, matchedEnd + 1));
+      start = matchedEnd;
+    }
+  }
+
+  return blocks;
+}
+
+/**
+ * Repairs common LLM JSON formatting defects without altering valid JSON:
+ * - Unescaped newlines, tabs, or control characters inside string literals
+ * - Invalid backslash escapes inside strings (e.g., LaTeX `\sqrt`, `\circ`, `\pi`)
+ * - Trailing commas before `}` or `]` outside strings
+ */
+export function repairJsonText(input: string): string {
+  const out: string[] = [];
+  const len = input.length;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < len; i++) {
+    const ch = input[i];
+
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+        if (ch === "u") {
+          const hex = input.slice(i + 1, i + 5);
+          if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+            out.push("\\u", hex);
+            i += 4;
+          } else {
+            out.push("\\\\u");
+          }
+        } else if ('"\\/bfnrt'.includes(ch)) {
+          out.push("\\", ch);
+        } else {
+          out.push("\\\\", ch);
+        }
+        continue;
+      }
+
+      if (ch === "\\") {
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        inString = false;
+        out.push(ch);
+        continue;
+      }
+      if (ch === "\n") {
+        out.push("\\n");
+        continue;
+      }
+      if (ch === "\r") {
+        if (input[i + 1] === "\n") {
+          i++;
+        }
+        out.push("\\n");
+        continue;
+      }
+      if (ch === "\t") {
+        out.push("\\t");
+        continue;
+      }
+      if (ch.charCodeAt(0) < 0x20) {
+        continue;
+      }
+      out.push(ch);
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+      out.push(ch);
+      continue;
+    }
+
+    if (ch === ",") {
+      let j = i + 1;
+      while (j < len && /\s/.test(input[j])) {
+        j++;
+      }
+      if (j < len && (input[j] === "}" || input[j] === "]")) {
+        // Drop trailing comma before closing brace/bracket
+        continue;
+      }
+    }
+
+    out.push(ch);
+  }
+
+  if (escaped) {
+    out.push("\\\\");
+  }
+
+  return out.join("");
+}
+
+function tryParseJsonCandidate(candidate: string): { ok: true; value: unknown } | { ok: false } {
+  try {
+    return { ok: true, value: JSON.parse(candidate) };
+  } catch {
+    try {
+      return { ok: true, value: JSON.parse(repairJsonText(candidate)) };
+    } catch {
+      return { ok: false };
+    }
+  }
+}
+
+function salvageTruncatedArrayElements(raw: string): unknown[] {
+  const arrayStart = raw.indexOf("[");
+  if (arrayStart === -1) return [];
+  const inner = raw.slice(arrayStart + 1);
+  const blocks = extractBalancedJsonBlocks(inner);
+  const salvaged: unknown[] = [];
+
+  for (const block of blocks) {
+    if (!block.startsWith("{")) continue;
+    const parsed = tryParseJsonCandidate(block);
+    if (parsed.ok && parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value)) {
+      salvaged.push(parsed.value);
+    }
+  }
+
+  return salvaged;
+}
+
+export function extractJsonPayload(raw: string): string {
+  const cleaned = stripFenceWrapper(raw);
+  if (tryParseJsonCandidate(cleaned).ok) {
+    return cleaned;
+  }
+
+  const blocks = [
+    ...extractBalancedJsonBlocks(cleaned),
+    ...(cleaned !== raw ? extractBalancedJsonBlocks(raw) : []),
+  ];
+
+  for (const block of blocks) {
+    if (tryParseJsonCandidate(block).ok) {
+      return block;
+    }
+  }
+
+  if (blocks.length > 0) {
+    return blocks.reduce((longest, curr) => (curr.length > longest.length ? curr : longest), blocks[0]);
+  }
+
+  return cleaned;
+}
+
+export function parseJsonObjectWithRecovery(raw: string): Record<string, unknown> {
+  const candidates = [
+    extractJsonPayload(raw),
+    ...extractBalancedJsonBlocks(raw),
+  ];
+
+  for (const candidate of candidates) {
+    const parsed = tryParseJsonCandidate(candidate);
+    if (parsed.ok && parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value)) {
+      return parsed.value as Record<string, unknown>;
+    }
+  }
+
+  throw new SyntaxError("Unable to parse valid JSON object from AI response.");
+}
+
+export function parseJsonArrayWithRecovery(raw: string): unknown[] {
+  const merged: unknown[] = [];
+  const seenBlocks = new Set<string>();
+  const candidates = [
+    extractJsonPayload(raw),
+    ...extractBalancedJsonBlocks(raw),
+  ];
+
+  for (const candidate of candidates) {
+    if (!candidate || seenBlocks.has(candidate)) continue;
+    seenBlocks.add(candidate);
+
+    const parsed = tryParseJsonCandidate(candidate);
+    if (!parsed.ok) continue;
+
+    if (Array.isArray(parsed.value)) {
+      merged.push(...parsed.value);
+    } else if (parsed.value && typeof parsed.value === "object") {
+      const obj = parsed.value as Record<string, unknown>;
+      for (const key of ["items", "questions", "lessons", "data", "results"]) {
+        if (Array.isArray(obj[key])) {
+          merged.push(...(obj[key] as unknown[]));
+          break;
+        }
+      }
+    }
+  }
+
+  if (merged.length > 0) {
+    return merged;
+  }
+
+  const salvaged = salvageTruncatedArrayElements(raw);
+  if (salvaged.length > 0) {
+    return salvaged;
+  }
+
+  throw new SyntaxError("Unable to parse valid JSON array from AI response.");
 }
 
 function resolveGeminiModels(tier: AiTier): { primaryModel: string; fallbackModel: string } {
@@ -83,9 +362,11 @@ interface GeminiContent {
 
 interface GeminiResponse {
   candidates?: {
+    finishReason?: string;
     content?: {
       parts?: {
         text?: string;
+        thought?: boolean;
       }[];
     };
   }[];
@@ -111,7 +392,7 @@ async function callGeminiWithModel(
   baseDelayMs: number,
   timeoutMs: number,
   fetchFn: typeof fetch
-): Promise<{ text?: string; shouldFallback: boolean; fatalError?: Error }> {
+): Promise<{ text?: string; finishReason?: string; shouldFallback: boolean; fatalError?: Error }> {
   const url = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent?key=${apiKey}`;
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
@@ -127,17 +408,26 @@ async function callGeminiWithModel(
 
       if (res.ok) {
         const data = (await res.json()) as GeminiResponse;
-        const outputText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        const candidate = data.candidates?.[0];
+        const parts = candidate?.content?.parts ?? [];
+        const outputText = parts
+          .filter((p) => !p.thought && typeof p.text === "string")
+          .map((p) => p.text)
+          .join("");
+        const finishReason = candidate?.finishReason;
+
         if (!outputText) {
-          console.error(`[Gemini:${model}] Empty response on attempt ${attempt}`);
+          console.error(
+            `[Gemini:${model}] Empty response on attempt ${attempt} (finishReason=${finishReason ?? "unknown"})`
+          );
           if (attempt < maxRetries) {
             const delay = baseDelayMs * Math.pow(2, attempt - 1);
             if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
             continue;
           }
-          return { shouldFallback: true };
+          return { finishReason, shouldFallback: true };
         }
-        return { text: outputText, shouldFallback: false };
+        return { text: outputText, finishReason, shouldFallback: false };
       }
 
       const errorText = await res.text().catch(() => "");
@@ -289,6 +579,37 @@ async function callOpenRouterFallback(
   return null;
 }
 
+function buildGeminiRequestBody(
+  contents: GeminiContent[],
+  systemInstruction?: string,
+  responseSchema?: Record<string, unknown>
+): { body: Record<string, unknown>; combinedSystemInstruction: string } {
+  const combinedSystemInstruction = systemInstruction
+    ? `${GLOBAL_EDUCATIONAL_GUARDRAIL}\n\n${systemInstruction}`
+    : GLOBAL_EDUCATIONAL_GUARDRAIL;
+
+  const generationConfig: Record<string, unknown> = {
+    temperature: 0.2,
+    maxOutputTokens: 8192,
+  };
+
+  if (responseSchema) {
+    generationConfig.responseMimeType = "application/json";
+    generationConfig.responseSchema = responseSchema;
+  }
+
+  return {
+    combinedSystemInstruction,
+    body: {
+      contents,
+      systemInstruction: {
+        parts: [{ text: combinedSystemInstruction }],
+      },
+      generationConfig,
+    },
+  };
+}
+
 export async function callGemini(
   contents: GeminiContent[],
   systemInstruction?: string,
@@ -303,29 +624,11 @@ export async function callGemini(
   const baseDelayMs = options?.baseDelayMs ?? 1000;
   const fetchFn = options?.fetchFn ?? fetch;
 
-  const body: Record<string, unknown> = {
+  const { body, combinedSystemInstruction } = buildGeminiRequestBody(
     contents,
-  };
-
-  const combinedSystemInstruction = systemInstruction
-    ? `${GLOBAL_EDUCATIONAL_GUARDRAIL}\n\n${systemInstruction}`
-    : GLOBAL_EDUCATIONAL_GUARDRAIL;
-
-  body.systemInstruction = {
-    parts: [{ text: combinedSystemInstruction }],
-  };
-
-  const generationConfig: Record<string, unknown> = {
-    temperature: 0.2,
-    maxOutputTokens: 8192,
-  };
-
-  if (responseSchema) {
-    generationConfig.responseMimeType = "application/json";
-    generationConfig.responseSchema = responseSchema;
-  }
-
-  body.generationConfig = generationConfig;
+    systemInstruction,
+    responseSchema
+  );
 
   const primaryResult = await callGeminiWithModel(
     primaryModel,
@@ -383,6 +686,118 @@ export async function callGemini(
   );
 }
 
+/**
+ * Executes a structured JSON AI call with parse/schema validation inside the
+ * retry and model-failover loop (primary Gemini -> fallback Gemini -> OpenRouter).
+ * Ensures malformed, trailing-prose, or MAX_TOKENS-truncated HTTP 200 outputs
+ * trigger recovery, retries, and cross-model fallback rather than failing immediately.
+ */
+async function callGeminiStructured<T>(
+  contents: GeminiContent[],
+  systemInstruction: string,
+  responseSchema: Record<string, unknown>,
+  parseAndValidate: (raw: string, meta: { finishReason?: string; source: string }) => T,
+  options?: CallGeminiOptions & { maxRetries?: number }
+): Promise<T> {
+  const apiKey = getApiKey();
+  const tier: AiTier = options?.tier ?? "interactive";
+  const { primaryModel, fallbackModel } = resolveGeminiModels(tier);
+  const timeoutMs = resolveTimeoutMs(tier, responseSchema, options?.timeoutMs);
+  const baseDelayMs = options?.baseDelayMs ?? 1000;
+  const fetchFn = options?.fetchFn ?? fetch;
+  const httpMaxRetries = options?.maxRetries ?? 3;
+
+  const { body, combinedSystemInstruction } = buildGeminiRequestBody(
+    contents,
+    systemInstruction,
+    responseSchema
+  );
+
+  let lastDiagnostic: string | undefined;
+
+  const tryGeminiTier = async (model: string, parseAttempts: number): Promise<T | null> => {
+    for (let pAttempt = 1; pAttempt <= parseAttempts; pAttempt++) {
+      const result = await callGeminiWithModel(
+        model,
+        apiKey,
+        body,
+        pAttempt === 1 ? httpMaxRetries : 1,
+        baseDelayMs,
+        timeoutMs,
+        fetchFn
+      );
+
+      if (result.fatalError) {
+        throw result.fatalError;
+      }
+
+      if (!result.text) {
+        return null;
+      }
+
+      try {
+        return parseAndValidate(result.text, {
+          finishReason: result.finishReason,
+          source: model,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        lastDiagnostic = `[${model} attempt ${pAttempt}] finishReason=${result.finishReason ?? "unknown"} error=${msg}`;
+        console.warn(
+          `[AI:Structured] ${lastDiagnostic}; preview=${result.text.slice(0, 140).replace(/\s+/g, " ")}`
+        );
+
+        // If truncated at MAX_TOKENS, repeating identical prompt on the same model rarely fits; fail over promptly.
+        if (result.finishReason === "MAX_TOKENS") {
+          return null;
+        }
+        if (pAttempt < parseAttempts && baseDelayMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, Math.min(baseDelayMs, 1500)));
+        }
+      }
+    }
+    return null;
+  };
+
+  const primaryParsed = await tryGeminiTier(primaryModel, 2);
+  if (primaryParsed !== null) {
+    return primaryParsed;
+  }
+
+  if (fallbackModel && fallbackModel !== primaryModel) {
+    console.warn(`[AI:Structured:${tier}] Primary "${primaryModel}" did not yield valid structured output; failing over to "${fallbackModel}".`);
+    const fallbackParsed = await tryGeminiTier(fallbackModel, 2);
+    if (fallbackParsed !== null) {
+      return fallbackParsed;
+    }
+  }
+
+  const openRouterText = await callOpenRouterFallback(
+    contents,
+    combinedSystemInstruction,
+    responseSchema,
+    timeoutMs,
+    baseDelayMs,
+    fetchFn
+  );
+  if (openRouterText) {
+    try {
+      return parseAndValidate(openRouterText, { source: "openrouter" });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      lastDiagnostic = `[openrouter] error=${msg}`;
+      console.warn(
+        `[AI:Structured] ${lastDiagnostic}; preview=${openRouterText.slice(0, 140).replace(/\s+/g, " ")}`
+      );
+    }
+  }
+
+  throw new StructuredAiOutputError(
+    "Our AI tutor service returned an unexpected format. Please try again.",
+    lastDiagnostic
+  );
+}
+
 export function normalizeQuestionStem(stem: string): string {
   return stem
     .toLowerCase()
@@ -421,7 +836,7 @@ For each lesson, return:
 export async function generateLessonsForSubject(
   subject: Subject,
   melcBundles: LessonMelcBundle[] = [],
-  options?: { tier?: AiTier }
+  options?: { tier?: AiTier; fetchFn?: typeof fetch; baseDelayMs?: number }
 ): Promise<Lesson[]> {
   const prompt = buildLessonOutlinePrompt(subject, melcBundles);
 
@@ -442,32 +857,73 @@ export async function generateLessonsForSubject(
     },
   };
 
-  const rawJson = await callGemini(
+  const validated = await callGeminiStructured<Lesson[]>(
     [{ parts: [{ text: prompt }] }],
     "You output valid JSON strictly conforming to the requested schema. Never omit or reorder official DepEd MELCs.",
     schema,
-    3,
-    { tier: options?.tier ?? "interactive" }
+    (rawJson) => {
+      const items = parseJsonArrayWithRecovery(rawJson);
+      const validLessons: Lesson[] = [];
+      for (const item of items) {
+        const res = lessonSchema.safeParse(item);
+        if (res.success) {
+          validLessons.push(res.data as Lesson);
+        }
+      }
+      if (validLessons.length === 0) {
+        throw new Error("No valid lesson items passed schema validation.");
+      }
+      return validLessons;
+    },
+    {
+      tier: options?.tier ?? "interactive",
+      fetchFn: options?.fetchFn,
+      baseDelayMs: options?.baseDelayMs,
+    }
   );
-
-  const parsed = JSON.parse(extractJsonPayload(rawJson));
-  const validated = z.array(lessonSchema).parse(parsed) as Lesson[];
 
   if (melcBundles.length === 0) {
     return validated;
   }
 
   const bundleByNum = new Map(melcBundles.map((b) => [b.lessonNumber, b]));
-  return validated.map((lesson) => {
+  const lessonByNum = new Map<number, Lesson>();
+  for (const lesson of validated) {
     const bundle = bundleByNum.get(lesson.number);
-    if (!bundle) return lesson;
+    lessonByNum.set(
+      lesson.number,
+      bundle
+        ? {
+            ...lesson,
+            melcCodes: bundle.melcCodes,
+            melcCompetencies: bundle.melcCompetencies,
+            contentStandards: bundle.contentStandards,
+            weekRange: bundle.weekRange,
+            component: bundle.component,
+          }
+        : lesson
+    );
+  }
+
+  // Ensure 1-to-1 completeness for all requested MELC bundles if the model dropped an item
+  return melcBundles.map((b) => {
+    const existing = lessonByNum.get(b.lessonNumber);
+    if (existing) return existing;
     return {
-      ...lesson,
-      melcCodes: bundle.melcCodes,
-      melcCompetencies: bundle.melcCompetencies,
-      contentStandards: bundle.contentStandards,
-      weekRange: bundle.weekRange,
-      component: bundle.component,
+      number: b.lessonNumber,
+      title: b.suggestedTitle,
+      summary:
+        b.melcCompetencies.slice(0, 2).join(" • ") ||
+        `Core DepEd MELCs for ${subject.name} (${subject.grade} ${subject.term}).`,
+      keyConcepts:
+        b.melcCodes.length > 0
+          ? [...b.melcCodes.slice(0, 3), ...(b.component ? [b.component] : [])]
+          : [b.component || subject.name, subject.grade, subject.term],
+      melcCodes: b.melcCodes,
+      melcCompetencies: b.melcCompetencies,
+      contentStandards: b.contentStandards,
+      weekRange: b.weekRange,
+      component: b.component,
     };
   });
 }
@@ -539,8 +995,8 @@ export async function generateQuizForLesson(
 ): Promise<QuizQuestion[]> {
   const targetCount = Math.max(1, options?.targetCount ?? 30);
   const existingStems = options?.existingQuestionStems ?? [];
-  const BATCH_SIZE = 15;
-  const maxBatches = Math.ceil(targetCount / BATCH_SIZE) + 2;
+  let currentBatchSize = 15;
+  const maxBatches = Math.ceil(targetCount / 5) + 3;
 
   const schema = {
     type: "ARRAY",
@@ -570,11 +1026,9 @@ export async function generateQuizForLesson(
   );
   const collected: QuizQuestion[] = [];
   const collectedRawStems: string[] = [...existingStems];
+  let consecutiveZeroNewBatches = 0;
 
-  for (let batchIdx = 0; batchIdx < maxBatches && collected.length < targetCount; batchIdx++) {
-    const remaining = targetCount - collected.length;
-    const batchCount = Math.min(BATCH_SIZE, Math.max(5, remaining + (batchIdx > 0 ? 2 : 0)));
-
+  const runBatch = async (batchCount: number) => {
     const prompt = buildQuizGenerationPrompt({
       subject,
       lessonNumber,
@@ -585,21 +1039,85 @@ export async function generateQuizForLesson(
       lessonSummary: options?.lessonSummary,
     });
 
-    const rawJson = await callGemini(
+    return callGeminiStructured<Array<z.infer<typeof quizQuestionSchema>>>(
       [{ parts: [{ text: prompt }] }],
       "You output valid JSON strictly conforming to the requested schema. Ground every question in the provided DepEd MELCs. Never output conversational pleasantries or question number prefixes.",
       schema,
-      3,
+      (rawJson) => {
+        const items = parseJsonArrayWithRecovery(rawJson);
+        const validItems: Array<z.infer<typeof quizQuestionSchema>> = [];
+        for (const item of items) {
+          if (item && typeof item === "object" && !Array.isArray(item)) {
+            const candidate = item as Record<string, unknown>;
+            const normalizedAnswer =
+              typeof candidate.answer === "string"
+                ? candidate.answer.trim().toUpperCase().replace(/^OPTION\s+/i, "")
+                : candidate.answer;
+            const res = quizQuestionSchema.safeParse({
+              ...candidate,
+              answer: normalizedAnswer,
+            });
+            if (res.success) {
+              validItems.push(res.data);
+            }
+          }
+        }
+        if (validItems.length === 0) {
+          throw new Error("No valid quiz questions passed schema validation.");
+        }
+        return validItems;
+      },
       {
         tier: options?.tier ?? "interactive",
         fetchFn: options?.fetchFn,
         baseDelayMs: options?.baseDelayMs,
       }
     );
+  };
 
-    const parsed = JSON.parse(extractJsonPayload(rawJson));
-    const validated = z.array(quizQuestionSchema).parse(parsed);
+  for (let batchIdx = 0; batchIdx < maxBatches && collected.length < targetCount; batchIdx++) {
+    const remaining = targetCount - collected.length;
+    const requestedCount = Math.min(
+      currentBatchSize,
+      Math.max(5, remaining + (batchIdx > 0 ? 2 : 0))
+    );
 
+    let validated: Array<z.infer<typeof quizQuestionSchema>>;
+    try {
+      validated = await runBatch(requestedCount);
+    } catch (batchErr) {
+      if (batchErr instanceof StructuredAiOutputError && currentBatchSize > 5) {
+        // Adaptive smaller batch retry in case larger batches hit truncation or format drift
+        currentBatchSize = Math.max(5, Math.floor(currentBatchSize / 2));
+        const reducedCount = Math.min(currentBatchSize, Math.max(5, remaining));
+        console.warn(
+          `[Quiz] Batch ${batchIdx + 1} failed (${batchErr.message}); retrying with smaller batch size ${reducedCount}`
+        );
+        try {
+          validated = await runBatch(reducedCount);
+        } catch (retryErr) {
+          if (collected.length > 0) {
+            console.warn(
+              `[Quiz] Reduced batch retry also failed; returning ${collected.length} collected questions.`,
+              retryErr
+            );
+            break;
+          }
+          throw retryErr;
+        }
+      } else {
+        if (collected.length > 0) {
+          console.warn(
+            `[Quiz] Batch ${batchIdx + 1} failed; returning ${collected.length} collected questions.`,
+            batchErr
+          );
+          break;
+        }
+        throw batchErr;
+      }
+    }
+
+    let addedInBatch = 0;
     for (const q of validated) {
       if (collected.length >= targetCount) break;
       const sanitizedQuestion = formatMathAndUnicode(
@@ -614,6 +1132,7 @@ export async function generateQuizForLesson(
       }
       seenStems.add(norm);
       collectedRawStems.push(sanitizedQuestion);
+      addedInBatch++;
       collected.push({
         ...q,
         question: sanitizedQuestion,
@@ -625,6 +1144,15 @@ export async function generateQuizForLesson(
         },
         explanation: formatMathAndUnicode(q.explanation),
       } as QuizQuestion);
+    }
+
+    if (addedInBatch === 0) {
+      consecutiveZeroNewBatches++;
+      if (consecutiveZeroNewBatches >= 2 && collected.length > 0) {
+        break;
+      }
+    } else {
+      consecutiveZeroNewBatches = 0;
     }
   }
 
@@ -779,9 +1307,15 @@ export interface TranslatableQuizQuestion {
   explanation: string;
 }
 
+const translationSchema = z.object({
+  question: z.string().min(1),
+  explanation: z.string().min(1),
+});
+
 export async function batchTranslateQuizQuestion(
   item: TranslatableQuizQuestion,
-  language: string
+  language: string,
+  options?: { tier?: AiTier; fetchFn?: typeof fetch; baseDelayMs?: number }
 ): Promise<TranslatableQuizQuestion> {
   if (!language || language.toLowerCase() === "english") {
     return item;
@@ -818,15 +1352,18 @@ Explanation: ${item.explanation}`;
     required: ["question", "explanation"],
   };
 
-  const rawJson = await callGemini(
+  const parsed = await callGeminiStructured(
     [{ parts: [{ text: prompt }] }],
     "You output valid JSON strictly conforming to the requested schema.",
     schema,
-    3,
-    { tier: "interactive" }
+    (rawJson) => translationSchema.parse(parseJsonObjectWithRecovery(rawJson)),
+    {
+      tier: options?.tier ?? "interactive",
+      fetchFn: options?.fetchFn,
+      baseDelayMs: options?.baseDelayMs,
+    }
   );
 
-  const parsed = JSON.parse(extractJsonPayload(rawJson)) as { question: string; explanation: string };
   const result: TranslatableQuizQuestion = {
     question: formatMathAndUnicode(parsed.question || item.question),
     options: item.options, // Preserve original English choices 100%
@@ -880,6 +1417,13 @@ INSTRUCTIONS:
 Keep the tone encouraging, clear, and academic. Use clean Unicode or standard LaTeX math notation ($...$) where applicable.`;
 }
 
+const lessonContentSchema = z.object({
+  title: z.string().min(1),
+  summary: z.string().min(1),
+  content: z.string().min(1),
+  keyTakeaways: z.array(z.string()).default([]),
+});
+
 export async function generateLessonContentWithGemini(
   subjectName: string,
   lessonNumber: number,
@@ -887,7 +1431,7 @@ export async function generateLessonContentWithGemini(
   keyConcepts: string[] = [],
   melcBundle?: LessonMelcBundle | null,
   subject?: Subject,
-  options?: { tier?: AiTier }
+  options?: { tier?: AiTier; fetchFn?: typeof fetch; baseDelayMs?: number }
 ): Promise<{ title: string; summary: string; content: string; keyTakeaways: string[] }> {
   const prompt = buildLessonContentPrompt({
     subjectName,
@@ -912,22 +1456,23 @@ export async function generateLessonContentWithGemini(
     required: ["title", "summary", "content", "keyTakeaways"],
   };
 
-  const raw = await callGemini(
+  const parsed = await callGeminiStructured(
     [{ parts: [{ text: prompt }] }],
     "You are an expert DepEd MATATAG and K-12 MELCs curriculum educator. Output strictly valid JSON matching the schema.",
     schema,
-    3,
-    { tier: options?.tier ?? "interactive" }
+    (raw) => lessonContentSchema.parse(parseJsonObjectWithRecovery(raw)),
+    {
+      tier: options?.tier ?? "interactive",
+      fetchFn: options?.fetchFn,
+      baseDelayMs: options?.baseDelayMs,
+    }
   );
 
-  const parsed = JSON.parse(extractJsonPayload(raw));
-  return z
-    .object({
-      title: z.string().min(1),
-      summary: z.string().min(1),
-      content: z.string().min(1),
-      keyTakeaways: z.array(z.string()),
-    })
-    .parse(parsed);
+  return {
+    title: formatMathAndUnicode(parsed.title),
+    summary: formatMathAndUnicode(parsed.summary),
+    content: formatMathAndUnicode(parsed.content),
+    keyTakeaways: parsed.keyTakeaways.map((t) => formatMathAndUnicode(t)),
+  };
 }
 

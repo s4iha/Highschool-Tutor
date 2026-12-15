@@ -10,6 +10,7 @@ import { sampleQuizQuestions } from "../utils/quiz-sampler";
 import { Prisma } from "@prisma/client";
 import type { QuizQuestion } from "../types/curriculum.types";
 import { saveQuizProgressInputSchema } from "../schemas/curriculum.schema";
+import { sanitizeAiActionError } from "../utils/ai-error";
 
 export interface CreateQuizSessionInput {
   subjectSlug: string;
@@ -171,7 +172,7 @@ export async function createQuizSessionAction(input: CreateQuizSessionInput): Pr
     console.error("createQuizSessionAction error:", err);
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to create quiz session",
+      error: sanitizeAiActionError(err, "Failed to create quiz session. Please try again."),
     };
   }
 }

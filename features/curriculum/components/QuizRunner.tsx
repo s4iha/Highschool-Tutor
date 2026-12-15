@@ -142,6 +142,7 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
     const initSession = async () => {
       try {
         let activeSessionId = effectiveInitialSessionId;
+        let sessionInitFailed = false;
         if (!activeSessionId) {
           const res = await createQuizSessionAction({
             subjectSlug: subject.slug,
@@ -169,7 +170,8 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
             activeSessionId = res.sessionId;
             if (isMounted) setSessionId(res.sessionId);
           } else if (!res.success) {
-            toast.error(res.error || "Failed to initialize quiz session. Loading fallback questions...");
+            sessionInitFailed = true;
+            toast.error(res.error || "Unable to generate quiz questions right now. Please try again.");
           }
         }
 
@@ -210,8 +212,8 @@ export function QuizRunner({ subject, lessonNumber, initialSessionId }: QuizRunn
           } else if (isMounted && !sessionRes.success) {
             toast.error(sessionRes.error || "Failed to restore quiz session.");
           }
-        } else {
-          // Fallback if session creation failed
+        } else if (!sessionInitFailed) {
+          // Fallback only if no session creation was attempted or returned no sessionId without error
           const res = await getQuizAction(subject.slug, lessonNumber, false);
           if (isMounted) {
             if (res.success && res.questions && res.questions.length > 0) {

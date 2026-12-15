@@ -44,6 +44,7 @@ import {
   getTrialStatus,
   FREE_TIER_MAX_TRIAL_SUBJECTS,
 } from "../utils/tier-guardrails";
+import { sanitizeAiActionError } from "../utils/ai-error";
 import type {
   Lesson,
   QuizQuestion,
@@ -200,7 +201,7 @@ export async function getLessonsAction(subjectSlug: string): Promise<{
     return {
       success: false,
       lessons: [],
-      error: error instanceof Error ? error.message : "Failed to load lessons",
+      error: sanitizeAiActionError(error, "Failed to load lessons. Please try again."),
     };
   }
 }
@@ -480,6 +481,14 @@ export async function getQuizAction(
         lessonSummary: matchedLesson?.summary,
       });
 
+      if (questions.length === 0) {
+        throw new Error("Unable to generate quiz questions right now. Please try again.");
+      }
+
+      if (questions.length < minRequiredCount && questions.length < 5) {
+        throw new Error("Unable to generate enough quiz questions right now. Please try again.");
+      }
+
       await prisma.cachedQuiz.upsert({
         where: {
           subjectSlug_lessonNumber: {
@@ -521,7 +530,10 @@ export async function getQuizAction(
       success: false,
       questions: [],
       lessonTitle: "",
-      error: error instanceof Error ? error.message : "Failed to load quiz",
+      error: sanitizeAiActionError(
+        error,
+        "Our AI encountered a temporary formatting issue while building your quiz. Please try again."
+      ),
     };
   }
 }
@@ -747,7 +759,7 @@ export async function batchTranslateAction(rawInput: unknown): Promise<{
     console.error("batchTranslateAction error:", error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Translation failed",
+      error: sanitizeAiActionError(error, "Translation failed. Please try again."),
     };
   }
 }
