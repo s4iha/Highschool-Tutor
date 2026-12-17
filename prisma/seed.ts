@@ -162,6 +162,7 @@ async function main() {
       mayaAccountName: "HIGHSCHOOL TUTOR PH",
       enableAiTutorTrial: true,
       promoDiscountPercent: 20,
+      allowFreeTierAllAccess: true,
     },
   });
   console.log(`✅ Seeded AdminConfig (Pricing: ₱${config.monthlyPricePhp}/mo, ₱${config.annualPricePhp}/yr)`);
