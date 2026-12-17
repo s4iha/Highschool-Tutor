@@ -12,14 +12,19 @@ import {
   CheckCircle2,
   X,
   RotateCcw,
+  Lock,
+  Crown,
 } from "lucide-react";
 import {
   getDistinctJhsSubjects,
   getDistinctShsSubjects,
   buildJhsSlug,
 } from "../utils/curriculum-data";
+import { isAdminRole } from "@/features/auth/lib/rbac";
+import { canAccessSubject, getTrialStatus } from "../utils/tier-guardrails";
 import { useUser } from "@/features/auth/hooks/useUser";
 import { usePublicConfigQuery } from "@/features/settings";
+import { useUpgradeModalStore } from "@/shared/hooks/useUpgradeModalStore";
 import {
   Card,
   CardHeader,
@@ -33,10 +38,68 @@ import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { cn } from "@/lib/utils";
 
-export function SubjectCatalog() {
+export interface SubjectCatalogProps {
+  initialEnrolledSlugs?: string[];
+  isSubscribed?: boolean;
+}
+
+export function SubjectCatalog({
+  initialEnrolledSlugs,
+  isSubscribed = false,
+}: SubjectCatalogProps = {}) {
   const { user } = useUser();
   const { data: config } = usePublicConfigQuery();
+  const { openUpgradeModal } = useUpgradeModalStore();
   const targetLessons = config?.targetLessonsPerSubject ?? 8;
+  const allowFreeTierAllAccess = config?.allowFreeTierAllAccess ?? true;
+  const maxTrialSubjects = config?.maxTrialSubjects ?? 3;
+  const maxFreeLessons = config?.maxFreeLessons ?? 3;
+  const trialDurationDays = config?.trialDurationDays ?? 30;
+
+  const effectiveIsSubscribed =
+    Boolean(isSubscribed) ||
+    isAdminRole(user?.role) ||
+    user?.subscription?.status === "ACTIVE";
+  const trialStatus = React.useMemo(
+    () =>
+      getTrialStatus(
+        user?.createdAt,
+        trialDurationDays,
+        user?.subscription,
+        allowFreeTierAllAccess
+      ),
+    [user?.createdAt, trialDurationDays, user?.subscription, allowFreeTierAllAccess]
+  );
+
+  const enrolledSet = React.useMemo(
+    () => new Set(initialEnrolledSlugs ?? []),
+    [initialEnrolledSlugs]
+  );
+  const isLimitedFreeMode = !effectiveIsSubscribed && !allowFreeTierAllAccess;
+  const isSubjectLocked = React.useCallback(
+    (slug: string) => {
+      if (effectiveIsSubscribed) return false;
+      if (allowFreeTierAllAccess) {
+        return trialStatus.isExpired;
+      }
+      if (!initialEnrolledSlugs) return false;
+      return !canAccessSubject(
+        initialEnrolledSlugs,
+        slug,
+        false,
+        maxTrialSubjects,
+        false,
+        false
+      );
+    },
+    [
+      effectiveIsSubscribed,
+      allowFreeTierAllAccess,
+      trialStatus.isExpired,
+      initialEnrolledSlugs,
+      maxTrialSubjects,
+    ]
+  );
 
   const [search, setSearch] = React.useState("");
   const [levelFilter, setLevelFilter] = React.useState<
@@ -206,9 +269,28 @@ export function SubjectCatalog() {
                       {subject.code}
                     </span>
                   </div>
-                  <Badge variant="secondary" className="text-[10px] rounded-md px-2 py-0.5 font-medium shrink-0">
-                    {resolvedJhsQuarter}
-                  </Badge>
+                  <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                    {enrolledSet.has(subject.defaultSlug) && !effectiveIsSubscribed && (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] rounded-md px-2 py-0.5 font-semibold border-primary/30 bg-primary/10 text-primary"
+                      >
+                        Enrolled Free
+                      </Badge>
+                    )}
+                    {isSubjectLocked(subject.defaultSlug) && (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] rounded-md px-2 py-0.5 font-semibold border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 gap-1"
+                      >
+                        <Lock className="size-2.5" />
+                        Pass Required
+                      </Badge>
+                    )}
+                    <Badge variant="secondary" className="text-[10px] rounded-md px-2 py-0.5 font-medium shrink-0">
+                      {resolvedJhsQuarter}
+                    </Badge>
+                  </div>
                 </div>
 
                 <div className="space-y-1">
@@ -242,17 +324,37 @@ export function SubjectCatalog() {
               </CardContent>
 
               <CardFooter className="p-5 pt-0">
-                <Button
-                  asChild
-                  variant="secondary"
-                  className="w-full gap-2 rounded-xl group/btn hover:bg-primary hover:text-primary-foreground transition-all duration-200 text-xs font-semibold h-9"
-                  size="sm"
-                >
-                  <Link href={`/curriculum/${subject.defaultSlug}`}>
-                    <span>Explore Subject</span>
-                    <ChevronRight className="size-3.5 transition-transform group-hover/btn:translate-x-1" />
-                  </Link>
-                </Button>
+                {isSubjectLocked(subject.defaultSlug) ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      openUpgradeModal({
+                        featureName: subject.name,
+                        reason: allowFreeTierAllAccess
+                          ? `Your ${trialDurationDays}-day free trial has ended. Upgrade to unlock ${subject.name}.`
+                          : `You have used ${initialEnrolledSlugs?.length ?? maxTrialSubjects} / ${maxTrialSubjects} free subjects. Upgrade to unlock ${subject.name} and all subjects.`,
+                      })
+                    }
+                    className="w-full gap-2 rounded-xl border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 text-xs font-semibold min-h-11 sm:min-h-9 sm:h-9 cursor-pointer"
+                    size="sm"
+                  >
+                    <Lock className="size-3.5" />
+                    <span>Pass Required — Unlock</span>
+                  </Button>
+                ) : (
+                  <Button
+                    asChild
+                    variant="secondary"
+                    className="w-full gap-2 rounded-xl group/btn hover:bg-primary hover:text-primary-foreground transition-all duration-200 text-xs font-semibold h-9"
+                    size="sm"
+                  >
+                    <Link href={`/curriculum/${subject.defaultSlug}`}>
+                      <span>Explore Subject</span>
+                      <ChevronRight className="size-3.5 transition-transform group-hover/btn:translate-x-1" />
+                    </Link>
+                  </Button>
+                )}
               </CardFooter>
             </Card>
           ))}
@@ -334,9 +436,28 @@ export function SubjectCatalog() {
                               {subject.code}
                             </span>
                           </div>
-                          <Badge variant="secondary" className="text-[10px] rounded-md px-2 py-0.5 font-medium shrink-0">
-                            {subject.term}
-                          </Badge>
+                          <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                            {enrolledSet.has(subject.defaultSlug) && !effectiveIsSubscribed && (
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] rounded-md px-2 py-0.5 font-semibold border-primary/30 bg-primary/10 text-primary"
+                              >
+                                Enrolled Free
+                              </Badge>
+                            )}
+                            {isSubjectLocked(subject.defaultSlug) && (
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] rounded-md px-2 py-0.5 font-semibold border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 gap-1"
+                              >
+                                <Lock className="size-2.5" />
+                                Pass Required
+                              </Badge>
+                            )}
+                            <Badge variant="secondary" className="text-[10px] rounded-md px-2 py-0.5 font-medium shrink-0">
+                              {subject.term}
+                            </Badge>
+                          </div>
                         </div>
 
                         <div className="space-y-1">
@@ -370,17 +491,37 @@ export function SubjectCatalog() {
                       </CardContent>
 
                       <CardFooter className="p-5 pt-0">
-                        <Button
-                          asChild
-                          variant="secondary"
-                          className="w-full gap-2 rounded-xl group/btn hover:bg-primary hover:text-primary-foreground transition-all duration-200 text-xs font-semibold h-9"
-                          size="sm"
-                        >
-                          <Link href={`/curriculum/${subject.defaultSlug}`}>
-                            <span>Explore Subject</span>
-                            <ChevronRight className="size-3.5 transition-transform group-hover/btn:translate-x-1" />
-                          </Link>
-                        </Button>
+                        {isSubjectLocked(subject.defaultSlug) ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() =>
+                              openUpgradeModal({
+                                featureName: subject.name,
+                                reason: allowFreeTierAllAccess
+                                  ? `Your ${trialDurationDays}-day free trial has ended. Upgrade to unlock ${subject.name}.`
+                                  : `You have used ${initialEnrolledSlugs?.length ?? maxTrialSubjects} / ${maxTrialSubjects} free subjects. Upgrade to unlock ${subject.name} and all subjects.`,
+                              })
+                            }
+                            className="w-full gap-2 rounded-xl border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 text-xs font-semibold min-h-11 sm:min-h-9 sm:h-9 cursor-pointer"
+                            size="sm"
+                          >
+                            <Lock className="size-3.5" />
+                            <span>Pass Required — Unlock</span>
+                          </Button>
+                        ) : (
+                          <Button
+                            asChild
+                            variant="secondary"
+                            className="w-full gap-2 rounded-xl group/btn hover:bg-primary hover:text-primary-foreground transition-all duration-200 text-xs font-semibold h-9"
+                            size="sm"
+                          >
+                            <Link href={`/curriculum/${subject.defaultSlug}`}>
+                              <span>Explore Subject</span>
+                              <ChevronRight className="size-3.5 transition-transform group-hover/btn:translate-x-1" />
+                            </Link>
+                          </Button>
+                        )}
                       </CardFooter>
                     </Card>
                   ))}
@@ -423,12 +564,12 @@ export function SubjectCatalog() {
           {/* Controls Cluster */}
           <div className="flex flex-wrap items-center gap-2">
             {/* Level Segmented Switch */}
-            <div className="inline-flex items-center rounded-xl bg-muted/70 p-1 border border-border/60 text-xs">
+            <div className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto items-center rounded-xl bg-muted/70 p-1 border border-border/60 text-xs">
               <button
                 type="button"
                 onClick={() => setLevelFilter("all")}
                 className={cn(
-                  "rounded-lg px-3 py-1.5 font-medium transition-all cursor-pointer text-xs",
+                  "min-h-11 sm:min-h-0 rounded-lg px-2 sm:px-3 py-1.5 font-medium transition-all cursor-pointer text-[11px] sm:text-xs text-center",
                   levelFilter === "all"
                     ? "bg-background text-foreground shadow-xs font-bold"
                     : "text-muted-foreground hover:text-foreground"
@@ -440,7 +581,7 @@ export function SubjectCatalog() {
                 type="button"
                 onClick={() => setLevelFilter("Junior High School")}
                 className={cn(
-                  "rounded-lg px-3 py-1.5 font-medium transition-all cursor-pointer text-xs",
+                  "min-h-11 sm:min-h-0 rounded-lg px-2 sm:px-3 py-1.5 font-medium transition-all cursor-pointer text-[11px] sm:text-xs text-center",
                   levelFilter === "Junior High School"
                     ? "bg-background text-foreground shadow-xs font-bold"
                     : "text-muted-foreground hover:text-foreground"
@@ -452,7 +593,7 @@ export function SubjectCatalog() {
                 type="button"
                 onClick={() => setLevelFilter("Senior High School")}
                 className={cn(
-                  "rounded-lg px-3 py-1.5 font-medium transition-all cursor-pointer text-xs",
+                  "min-h-11 sm:min-h-0 rounded-lg px-2 sm:px-3 py-1.5 font-medium transition-all cursor-pointer text-[11px] sm:text-xs text-center",
                   levelFilter === "Senior High School"
                     ? "bg-background text-foreground shadow-xs font-bold"
                     : "text-muted-foreground hover:text-foreground"
@@ -464,12 +605,12 @@ export function SubjectCatalog() {
 
             {/* Contextual JHS Quarter Filter */}
             {levelFilter !== "Senior High School" && (
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 w-full sm:w-auto">
                 <select
                   aria-label="Filter by JHS Quarter"
                   value={jhsQuarterFilter}
                   onChange={(e) => setJhsQuarterFilter(e.target.value as typeof jhsQuarterFilter)}
-                  className="bg-background border border-border/70 rounded-xl px-2.5 py-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer h-9"
+                  className="w-full sm:w-auto bg-background border border-border/70 rounded-xl px-2.5 py-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer min-h-11 sm:min-h-9 sm:h-9"
                 >
                   <option value="all">All JHS Quarters</option>
                   <option value="Quarter 1">Quarter 1</option>
@@ -482,12 +623,12 @@ export function SubjectCatalog() {
 
             {/* Contextual SHS Semester Filter */}
             {levelFilter !== "Junior High School" && (
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full sm:w-auto">
                 <select
                   aria-label="Filter by SHS Semester"
                   value={shsSemesterFilter}
                   onChange={(e) => setShsSemesterFilter(e.target.value as typeof shsSemesterFilter)}
-                  className="bg-background border border-border/70 rounded-xl px-2.5 py-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer h-9"
+                  className="w-full sm:w-auto bg-background border border-border/70 rounded-xl px-2.5 py-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer min-h-11 sm:min-h-9 sm:h-9"
                 >
                   <option value="all">All Semesters</option>
                   <option value="Semester 1">Semester 1</option>
@@ -498,7 +639,7 @@ export function SubjectCatalog() {
                   aria-label="Filter by SHS Track/Strand"
                   value={shsStrandFilter}
                   onChange={(e) => setShsStrandFilter(e.target.value as typeof shsStrandFilter)}
-                  className="bg-background border border-border/70 rounded-xl px-2.5 py-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer h-9"
+                  className="w-full sm:w-auto bg-background border border-border/70 rounded-xl px-2.5 py-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer min-h-11 sm:min-h-9 sm:h-9"
                 >
                   <option value="all">All Tracks / Strands</option>
                   <option value="STEM">STEM</option>
@@ -531,7 +672,7 @@ export function SubjectCatalog() {
               placeholder="Search subjects or codes..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 pr-8 text-xs sm:text-sm rounded-xl h-9"
+              className="pl-9 pr-8 text-xs sm:text-sm rounded-xl min-h-11 sm:min-h-9 sm:h-9"
             />
             {search && (
               <button
@@ -545,6 +686,41 @@ export function SubjectCatalog() {
           </div>
         </div>
       </div>
+
+      {/* Subject Access Mode / Free Cap Banner */}
+      {isLimitedFreeMode && initialEnrolledSlugs !== undefined && (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4 shadow-xs">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-bold text-foreground">
+                {initialEnrolledSlugs.length} / {maxTrialSubjects} Free Subjects Used
+              </span>
+              <Badge
+                variant="outline"
+                className="border-primary/30 bg-primary/10 text-primary text-[10px] font-semibold"
+              >
+                Limited Free Tier
+              </Badge>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Free accounts stay unlocked for Lessons 1–{maxFreeLessons} in up to {maxTrialSubjects} enrolled subjects. Upgrade for unlimited subjects, Lessons {maxFreeLessons + 1}+, Official Exam Mode, and regional dialects.
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() =>
+              openUpgradeModal({
+                reason: `Unlock all subjects, Lessons ${maxFreeLessons + 1}+, Official Exam Mode, and regional dialects.`,
+              })
+            }
+            className="shrink-0 gap-1.5 rounded-xl font-semibold min-h-11 sm:min-h-9"
+          >
+            <Crown className="size-3.5" />
+            <span>Upgrade to Full Pass</span>
+          </Button>
+        </div>
+      )}
 
       {/* Subject Sections */}
       {!hasAnyResults ? (

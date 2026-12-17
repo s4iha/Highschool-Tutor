@@ -1,10 +1,12 @@
 import { notFound } from "next/navigation";
-import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/features/auth/lib/session";
-import { isAdminRole } from "@/features/auth/lib/rbac";
 import { SUBJECT_BY_SLUG } from "@/features/curriculum/utils/curriculum-data";
 import { LessonList } from "@/features/curriculum/components/LessonList";
 import { CurriculumGuard } from "@/features/curriculum/components/CurriculumGuard";
+import {
+  isSubjectAccessAllowed,
+  resolveCurriculumAccessContext,
+} from "@/features/curriculum/utils/tier-access.server";
 
 interface SubjectPageProps {
   params: Promise<{
@@ -35,23 +37,19 @@ export default async function SubjectLessonsPage({ params }: SubjectPageProps) {
   }
 
   const sessionUser = await getCurrentUser();
-  const isAdmin = isAdminRole(sessionUser?.role);
-  let isSubscribed = isAdmin;
-  if (!isSubscribed && sessionUser?.id) {
-    const activeSub = await prisma.subscription.findFirst({
-      where: {
-        userId: sessionUser.id,
-        status: "ACTIVE",
-        expiresAt: { gte: new Date() },
-      },
-    });
-    isSubscribed = !!activeSub;
-  }
+  const ctx = await resolveCurriculumAccessContext(sessionUser);
+  const isSubjectLocked = !isSubjectAccessAllowed(ctx, slug, Boolean(sessionUser?.id));
 
   return (
     <div className="container mx-auto max-w-7xl px-4 sm:px-6">
       <CurriculumGuard>
-        <LessonList subject={subject} isSubscribed={isSubscribed} />
+        <LessonList
+          subject={subject}
+          isSubscribed={ctx.isSubscribed}
+          isSubjectLocked={isSubjectLocked}
+          enrolledSubjectsCount={ctx.enrolledSlugs.length}
+          maxTrialSubjects={ctx.maxTrialSubjects}
+        />
       </CurriculumGuard>
     </div>
   );

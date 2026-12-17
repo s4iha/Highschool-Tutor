@@ -4,7 +4,6 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { parseJhsSlug, buildJhsSlug, JHS_GRADES, JHS_TERMS } from "../utils/curriculum-data";
 import type { Subject } from "../types/curriculum.types";
-import { Badge } from "@/shared/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { Layers, Calendar } from "lucide-react";
 
@@ -45,9 +44,6 @@ export function GradeTermPicker({ subject }: GradeTermPickerProps) {
             </p>
           </div>
         </div>
-        <Badge variant="outline" className="w-fit text-xs font-medium border-primary/30 text-primary">
-          Active: {currentGrade} • {currentTerm}
-        </Badge>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -12,7 +12,11 @@ import {
   getLessonMelcBundle,
   getSubjectLessonMelcBundles,
 } from "../utils/melcs-registry";
-import { CURRENT_MELC_VERSION, type LessonMelcBundle } from "../types/melcs.types";
+import {
+  CURRENT_MELC_VERSION,
+  CURRENT_LESSON_MATERIAL_VERSION,
+  type LessonMelcBundle,
+} from "../types/melcs.types";
 import { runSingleFlight } from "../utils/single-flight";
 import { resolveEffectiveTargetLessons } from "@/features/settings/lib/public-config.server";
 import { sanitizeAiActionError } from "../utils/ai-error";
@@ -47,30 +51,57 @@ function buildMelcStudyGuideFallback(
   const codes = melcBundle?.melcCodes ?? [];
   const standards = melcBundle?.contentStandards ?? [];
   const perfStandards = melcBundle?.performanceStandards ?? [];
+  const focusTopics = concepts.length > 0 ? concepts : competencies.slice(0, 3);
 
   const summary = competencies.slice(0, 2).join(" • ");
   const takeaways = [
     ...competencies.slice(0, 3),
-    ...concepts.slice(0, 2).map((c) => `Key Concept: ${c}`),
-  ].slice(0, 4);
+    ...focusTopics.slice(0, 2).map((c) => `Key Concept: ${c}`),
+  ].slice(0, 5);
+
+  const primaryConcept = focusTopics[0] || title;
+  const secondaryConcept = focusTopics[1] || competencies[0] || title;
+  const tertiaryConcept = focusTopics[2] || `${title} application`;
 
   const content = `# ${title}
 
 **Subject**: ${subjectName} • Lesson ${lessonNumber}${melcBundle?.weekRange ? ` (${melcBundle.weekRange})` : ""}
-${codes.length > 0 ? `**DepEd K-12 CG Codes**: ${codes.map((c) => `\`${c}\``).join(", ")}\n` : ""}**Overview**: ${summary}
+${codes.length > 0 ? `**DepEd K-12 CG Codes**: ${codes.map((c) => `\`${c}\``).join(", ")}\n` : ""}**Overview & DepEd Learning Targets**: ${summary}
 
 ---
 
-## 1. Official DepEd MELCs & Learning Standards
-${competencies.map((c, idx) => `${idx + 1}. ${c}`).join("\n")}
+## 1. Learning Objectives & MELC Targets
+${competencies.map((c, idx) => `${idx + 1}. ${c}${codes[idx] ? ` (\`${codes[idx]}\`)` : ""}`).join("\n")}
 ${standards.length > 0 ? `\n**Content Standards**: ${standards.join(" ")}\n` : ""}${perfStandards.length > 0 ? `**Performance Standards**: ${perfStandards.join(" ")}\n` : ""}
-## 2. Core Concepts & Focus Areas
-${(concepts.length > 0 ? concepts : competencies.slice(0, 3)).map((c) => `- **${c}**: Review definitions, governing rules, and practical problem-solving steps.`).join("\n")}
+## 2. Core Concepts & Detailed Explanations
+${focusTopics
+  .map(
+    (topic) =>
+      `- **${topic}**: Break down the formal definition, underlying principles, and how it satisfies DepEd assessment criteria for **${title}**.`
+  )
+  .join("\n")}
 
-## 3. Quiz Preparation Tips
-1. **Connect Concepts to Competencies**: Every quiz item tests one of the official DepEd MELCs listed above.
-2. **Watch for Exam Traps**: Check units, signs, and exact wording in situational scenarios.
-3. **Practice with AI Tutor**: Use Study Mode if you want step-by-step Socratic hints aligned with these MELCs.
+## 3. Philippine-Context Worked Examples
+1. **Example 1 — Everyday Community Scenario (${primaryConcept})**: Identify the given conditions in a household or barangay problem, relate them to **${primaryConcept}**, and verify each step sequentially.
+2. **Example 2 — School & Academic Application (${secondaryConcept})**: Translate verbal clues into structured reasoning using **${secondaryConcept}**, checking units, labels, and logical consistency.
+3. **Example 3 — Quarterly Assessment Transfer (${tertiaryConcept})**: Compare two plausible interpretations and eliminate distractors by testing directly against the target DepEd competency.
+
+## 4. Common Pitfalls & Study Tips
+- **Misreading Qualifier Words**: Watch closely for terms like *always*, *except*, *least*, or *not* in Philippine assessment items.
+- **Skipping Intermediate Reasoning**: Always verify each step against the official DepEd MELC statement before choosing an answer.
+
+## 5. Key Takeaways
+${takeaways.map((item) => `- ${item}`).join("\n")}
+
+## 6. Self-Check Questions
+1. Which official DepEd MELC is the primary focus of Lesson ${lessonNumber} (**${title}**)?
+2. Explain **${primaryConcept}** in your own words and give one concrete Philippine example.
+3. What common mistake should you check for when applying **${secondaryConcept}**?
+
+**Answer Key**:
+1. ${competencies[0]}
+2. A valid explanation defines ${primaryConcept} accurately and links it to a real local scenario.
+3. Check qualifiers, units/signs, and verify all constraints from the problem statement.
 `;
 
   return { content, summary, keyTakeaways: takeaways };
@@ -144,7 +175,7 @@ export async function getLessonMaterialAction(
       return { success: false, error: "Invalid lesson number" };
     }
 
-    // 0. Enforce 30-Day Trial Hard Gate and Subscription Check
+    // 0. Enforce Free Tier / Trial Gate and Subscription Check
     const sessionUser = await getCurrentUser();
     if (sessionUser?.id && !isAdminRole(sessionUser.role)) {
       const activeSub = await prisma.subscription.findFirst({
@@ -155,22 +186,51 @@ export async function getLessonMaterialAction(
         },
       });
       const isSubscribed = !!activeSub;
-      const trialStatus = getTrialStatus(sessionUser.createdAt, undefined, sessionUser.subscription);
+      let allowFreeTierAllAccess = true;
+      let maxFreeLessons = 3;
+      let trialDurationDays: number | undefined = undefined;
+      try {
+        const cfg = await prisma.adminConfig.findFirst({
+          select: {
+            allowFreeTierAllAccess: true,
+            maxFreeLessons: true,
+            trialDurationDays: true,
+          },
+        });
+        if (typeof cfg?.allowFreeTierAllAccess === "boolean") {
+          allowFreeTierAllAccess = cfg.allowFreeTierAllAccess;
+        }
+        if (typeof cfg?.maxFreeLessons === "number" && cfg.maxFreeLessons >= 1) {
+          maxFreeLessons = cfg.maxFreeLessons;
+        }
+        if (typeof cfg?.trialDurationDays === "number" && cfg.trialDurationDays >= 1) {
+          trialDurationDays = cfg.trialDurationDays;
+        }
+      } catch {
+        // Fallback cleanly to defaults
+      }
 
-      if (!canAccessLesson(num, isSubscribed, 3, trialStatus.isTrialActive, trialStatus.isExpired)) {
+      const trialStatus = getTrialStatus(
+        sessionUser.createdAt,
+        trialDurationDays,
+        sessionUser.subscription,
+        allowFreeTierAllAccess
+      );
+
+      if (!canAccessLesson(num, isSubscribed, maxFreeLessons, trialStatus.isTrialActive, trialStatus.isExpired)) {
         return {
           success: false,
           error: trialStatus.isExpired ? "TRIAL_EXPIRED" : "LOCKED_LESSON",
         };
       }
-    }
 
-    // Auto-enroll authenticated student into this subject when viewing lesson material
-    if (sessionUser?.id) {
-      try {
-        await ensureSubjectEnrolledAction(subjectSlug);
-      } catch (enrollErr) {
-        console.warn("Failed to auto-enroll subject in getLessonMaterialAction:", enrollErr);
+      // Auto-enroll authenticated student and enforce subject enrollment cap BEFORE reading/generating lesson material
+      const enrollCheck = await ensureSubjectEnrolledAction(subjectSlug);
+      if (!enrollCheck.success) {
+        return {
+          success: false,
+          error: enrollCheck.error || "SUBJECT_LIMIT_REACHED",
+        };
       }
     }
 
@@ -189,8 +249,7 @@ export async function getLessonMaterialAction(
     const isAlignedOrCurated =
       dbMaterial &&
       (dbMaterial.isAdminCurated === true ||
-        dbMaterial.melcVersion === CURRENT_MELC_VERSION ||
-        dbMaterial.melcVersion === undefined);
+        dbMaterial.melcVersion === CURRENT_LESSON_MATERIAL_VERSION);
 
     if (isAlignedOrCurated && dbMaterial) {
       const { targetLessons } = await resolveEffectiveTargetLessons(subjectSlug);
@@ -221,8 +280,7 @@ export async function getLessonMaterialAction(
         const isRecheckedAligned =
           rechecked &&
           (rechecked.isAdminCurated === true ||
-            rechecked.melcVersion === CURRENT_MELC_VERSION ||
-            rechecked.melcVersion === undefined);
+            rechecked.melcVersion === CURRENT_LESSON_MATERIAL_VERSION);
 
         if (isRecheckedAligned && rechecked) {
           const { targetLessons } = await resolveEffectiveTargetLessons(subjectSlug);
@@ -269,7 +327,7 @@ export async function getLessonMaterialAction(
               keyTakeaways: generated.keyTakeaways,
               melcCodes,
               melcCompetencies,
-              melcVersion: CURRENT_MELC_VERSION,
+              melcVersion: CURRENT_LESSON_MATERIAL_VERSION,
               isAdminCurated: false,
             },
             create: {
@@ -281,7 +339,7 @@ export async function getLessonMaterialAction(
               keyTakeaways: generated.keyTakeaways,
               melcCodes,
               melcCompetencies,
-              melcVersion: CURRENT_MELC_VERSION,
+              melcVersion: CURRENT_LESSON_MATERIAL_VERSION,
               isAdminCurated: false,
             },
           });
@@ -296,7 +354,7 @@ export async function getLessonMaterialAction(
             keyTakeaways: generated.keyTakeaways,
             melcCodes,
             melcCompetencies,
-            melcVersion: CURRENT_MELC_VERSION,
+            melcVersion: CURRENT_LESSON_MATERIAL_VERSION,
             isAdminCurated: false,
             isAiGenerated: true,
             updatedAt: saved.updatedAt,
@@ -406,7 +464,7 @@ export async function saveLessonMaterialAction(input: z.infer<typeof SaveLessonM
         summary: validated.summary || null,
         melcCodes,
         melcCompetencies,
-        melcVersion: CURRENT_MELC_VERSION,
+        melcVersion: CURRENT_LESSON_MATERIAL_VERSION,
         isAdminCurated: true,
       },
     });
@@ -506,7 +564,7 @@ export async function generateLessonMaterialAiAction(
         keyTakeaways: generated.keyTakeaways,
         melcCodes,
         melcCompetencies,
-        melcVersion: CURRENT_MELC_VERSION,
+        melcVersion: CURRENT_LESSON_MATERIAL_VERSION,
         isAdminCurated: false,
       },
       create: {
@@ -518,7 +576,7 @@ export async function generateLessonMaterialAiAction(
         keyTakeaways: generated.keyTakeaways,
         melcCodes,
         melcCompetencies,
-        melcVersion: CURRENT_MELC_VERSION,
+        melcVersion: CURRENT_LESSON_MATERIAL_VERSION,
         isAdminCurated: false,
       },
     });
@@ -535,7 +593,7 @@ export async function generateLessonMaterialAiAction(
         keyTakeaways: generated.keyTakeaways,
         melcCodes,
         melcCompetencies,
-        melcVersion: CURRENT_MELC_VERSION,
+        melcVersion: CURRENT_LESSON_MATERIAL_VERSION,
         isAdminCurated: false,
         isAiGenerated: true,
         updatedAt: saved.updatedAt,
@@ -645,7 +703,7 @@ export async function regenerateSubjectLessonsMelcsAction(
         !forceAi &&
         existing &&
         !existing.isAdminCurated &&
-        existing.melcVersion === CURRENT_MELC_VERSION
+        existing.melcVersion === CURRENT_LESSON_MATERIAL_VERSION
       ) {
         skippedAlreadyAlignedCount++;
         continue;
