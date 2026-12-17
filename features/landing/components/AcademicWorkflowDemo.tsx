@@ -23,6 +23,7 @@ export function AcademicWorkflowDemo({ initialConfig }: AcademicWorkflowDemoProp
   const { data: publicConfig } = usePublicConfigQuery(initialConfig);
   const trialDays = publicConfig?.trialDurationDays ?? 30;
   const targetLessons = publicConfig?.targetLessonsPerSubject ?? 8;
+  const allowFreeTierAllAccess = publicConfig?.allowFreeTierAllAccess ?? true;
 
   const pipelineSteps = [
     {
@@ -138,7 +139,11 @@ export function AcademicWorkflowDemo({ initialConfig }: AcademicWorkflowDemoProp
             className="rounded-xl px-8 py-6 text-sm font-bold shadow-lg shadow-primary/20 gap-2"
           >
             <Link href="/register">
-              <span>Start {trialDays}-Day Free Trial</span>
+              {allowFreeTierAllAccess ? (
+                <span>Start {trialDays}-Day Free Trial</span>
+              ) : (
+                <span>Start Free Account</span>
+              )}
               <ArrowRight className="w-4 h-4" />
             </Link>
           </Button>

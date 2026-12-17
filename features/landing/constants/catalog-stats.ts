@@ -13,6 +13,9 @@ export function buildCatalogStatsFromConfig(
   const targetLessons = config?.targetLessonsPerSubject ?? 8;
   const trialDays = config?.trialDurationDays ?? 30;
   const monthlyPrice = config?.monthlyPricePhp ?? 299;
+  const maxFreeLessons = config?.maxFreeLessons ?? 3;
+  const maxTrialSubjects = config?.maxTrialSubjects ?? 3;
+  const allowFreeTierAllAccess = config?.allowFreeTierAllAccess ?? true;
 
   return {
     totalSubjects: String(UNIQUE_SUBJECT_COUNT),
@@ -21,14 +24,23 @@ export function buildCatalogStatsFromConfig(
     drillsSubtext: "Quizzes & lessons tailored to DepEd MELCs",
     lessonModules: String(targetLessons),
     modulesSubtext: "Structured lessons & quizzes per course",
-    curriculumStandard: `${trialDays} Days`,
-    standardSubtext: `₱0 upfront • ₱${monthlyPrice}/mo after trial`,
-    trialTerms: `${trialDays}-Day Free Pass`,
-    trialSubtext: "₱0 upfront • No card required",
+    curriculumStandard: allowFreeTierAllAccess
+      ? `${trialDays} Days`
+      : `${maxTrialSubjects} Free Subjects`,
+    standardSubtext: allowFreeTierAllAccess
+      ? `₱0 upfront • ₱${monthlyPrice}/mo after trial`
+      : `Lessons 1–${maxFreeLessons} Free • ₱${monthlyPrice}/mo Full Pass`,
+    trialTerms: allowFreeTierAllAccess
+      ? `${trialDays}-Day Free Pass`
+      : "Limited Free Plan",
+    trialSubtext: allowFreeTierAllAccess
+      ? "₱0 upfront • No card required"
+      : `Up to ${maxTrialSubjects} free subjects • No expiry`,
     targetLessonsPerSubject: targetLessons,
     trialDurationDays: trialDays,
     monthlyPricePhp: monthlyPrice,
     annualPricePhp: config?.annualPricePhp ?? 2999,
+    allowFreeTierAllAccess,
   };
 }
 
@@ -38,7 +50,9 @@ export const CATALOG_BASELINE_STATS: CatalogBaselineStats =
 export function buildTrialAndPricingPolicy(config?: Partial<PublicConfig>) {
   const trialDays = config?.trialDurationDays ?? 30;
   const monthlyPrice = config?.monthlyPricePhp ?? 299;
+  const allowFreeTierAllAccess = config?.allowFreeTierAllAccess ?? true;
   return {
+    allowFreeTierAllAccess,
     trialDays,
     trialPricePhp: 0,
     isCreditCardRequired: false,
@@ -46,7 +60,9 @@ export function buildTrialAndPricingPolicy(config?: Partial<PublicConfig>) {
     paymentMethods: ["GCash", "Maya", "Card"] as const,
     cancelPolicy: "Cancel anytime with zero fees",
     microcopy: "₱0 upfront • No credit card required • Cancel anytime",
-    primaryCtaLabel: `Start ${trialDays}-Day Free Trial`,
+    primaryCtaLabel: allowFreeTierAllAccess
+      ? `Start ${trialDays}-Day Free Trial`
+      : "Start Free Account",
     primaryCtaHref: "/login",
   };
 }

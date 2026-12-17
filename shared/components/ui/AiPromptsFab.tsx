@@ -21,7 +21,7 @@ export function AiPromptsFab({ topic, payload }: AiPromptsFabProps) {
       type="button"
       size="icon"
       onClick={() => openModal(payload ?? topic)}
-      className="fixed bottom-6 right-6 z-40 size-13 rounded-full shadow-xl bg-primary text-primary-foreground hover:bg-primary/90 hover:scale-105 active:scale-95 transition-all duration-200 border-2 border-background/80 cursor-pointer"
+      className="lesson-print-hide fixed bottom-6 right-6 z-40 size-13 rounded-full shadow-xl bg-primary text-primary-foreground hover:bg-primary/90 hover:scale-105 active:scale-95 transition-all duration-200 border-2 border-background/80 cursor-pointer"
       aria-label="AI Study Prompts Help"
       title="AI Study Prompts Help"
     >

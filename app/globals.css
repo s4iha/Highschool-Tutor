@@ -233,3 +233,77 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Mobile-safe KaTeX display math containment */
+.katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+}
+
+/* Print / PDF Handout mode */
+@media print {
+  @page {
+    size: auto;
+    margin: 16mm;
+  }
+
+  html,
+  body,
+  .dark {
+    background: #fff !important;
+    color: #000 !important;
+    color-scheme: light !important;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.141 0.005 285.823);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.141 0.005 285.823);
+    --muted: oklch(0.967 0.001 286.375);
+    --muted-foreground: oklch(0.42 0.015 285);
+    --border: oklch(0.86 0.005 286);
+  }
+
+  .lesson-print-hide,
+  .no-print,
+  header,
+  aside,
+  nav,
+  footer,
+  [data-lesson-toc],
+  [data-lesson-toolbar] {
+    display: none !important;
+  }
+
+  .katex,
+  .katex * {
+    color: #000 !important;
+  }
+
+  .lesson-print-surface,
+  .lesson-callout-card,
+  pre,
+  blockquote {
+    background: #fff !important;
+    color: #000 !important;
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .lesson-print-container {
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .lesson-print-toc {
+    display: block !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #f8fafc !important;
+    margin-bottom: 1rem !important;
+  }
+}

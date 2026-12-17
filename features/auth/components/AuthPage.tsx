@@ -216,8 +216,8 @@ function AuthPageContent({ type }: AuthPageProps) {
           }`}
         >
           {/* Header */}
-          <div className="flex items-center justify-between gap-2 shrink-0">
-            <Link href="/" className="flex items-center gap-2 group">
+          <div className="flex items-center justify-between gap-2 shrink-0 pr-12 sm:pr-0">
+            <Link href="/" className="flex items-center gap-2 group min-w-0">
               <div className="size-9 rounded-xl overflow-hidden shrink-0 shadow-xs flex items-center justify-center bg-card border border-border/60 group-hover:border-primary/40 transition-colors">
                 <Image
                   src="/logo/highschool-tutor-logo-favicon-rounded.png"
@@ -228,11 +228,11 @@ function AuthPageContent({ type }: AuthPageProps) {
                   priority
                 />
               </div>
-              <div className="flex flex-col">
-                <span className="font-heading font-bold text-sm tracking-tight text-foreground leading-tight">
+              <div className="flex flex-col min-w-0">
+                <span className="font-heading font-bold text-sm tracking-tight text-foreground leading-tight truncate">
                   HighSchool <span className="text-primary">Tutor</span>
                 </span>
-                <span className="text-[9px] text-muted-foreground uppercase tracking-widest font-semibold">
+                <span className="text-[9px] text-muted-foreground uppercase tracking-widest font-semibold truncate">
                   MATATAG DepEd K-12
                 </span>
               </div>
@@ -243,7 +243,7 @@ function AuthPageContent({ type }: AuthPageProps) {
               </span>
               <Link
                 href={isLogin ? "/register" : "/login"}
-                className="font-medium text-foreground underline-offset-4 hover:underline border rounded-full px-3 py-1 border-border/60 shadow-xs hover:border-primary/50 transition-colors text-xs"
+                className="inline-flex items-center justify-center min-h-11 sm:min-h-0 font-medium text-foreground underline-offset-4 hover:underline border rounded-full px-3.5 py-1.5 sm:py-1 border-border/60 shadow-xs hover:border-primary/50 transition-colors text-xs"
               >
                 {isLogin ? "Register" : "Log In"}
               </Link>
@@ -252,8 +252,8 @@ function AuthPageContent({ type }: AuthPageProps) {
 
           {/* Form Content */}
           <div
-            className={`mx-auto w-full flex flex-col justify-center my-auto ${
-              isLogin ? "max-w-sm py-4" : "max-w-sm py-2"
+            className={`mx-auto w-full flex flex-col justify-center my-auto pt-14 sm:pt-4 ${
+              isLogin ? "max-w-sm pb-4" : "max-w-sm pb-2"
             }`}
           >
             <div
@@ -319,7 +319,7 @@ function AuthPageContent({ type }: AuthPageProps) {
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="student@school.edu.ph"
-                        className="flex h-9 sm:h-10 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                        className="flex h-11 sm:h-10 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
                       />
                     </div>
                   </div>
@@ -349,7 +349,7 @@ function AuthPageContent({ type }: AuthPageProps) {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="••••••••••••"
-                        className="flex h-9 sm:h-10 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 pr-10 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                        className="flex h-11 sm:h-10 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 pr-10 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
                       />
                       <button
                         type="button"
@@ -404,7 +404,7 @@ function AuthPageContent({ type }: AuthPageProps) {
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder="Juan Dela Cruz"
-                        className="flex h-9 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                        className="flex h-11 sm:h-10 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
                       />
                     </div>
                   </div>
@@ -426,7 +426,7 @@ function AuthPageContent({ type }: AuthPageProps) {
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="student@school.edu.ph"
-                        className="flex h-9 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                        className="flex h-11 sm:h-10 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
                       />
                     </div>
                   </div>
@@ -469,7 +469,7 @@ function AuthPageContent({ type }: AuthPageProps) {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="••••••••••••"
-                        className="flex h-9 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 pr-9 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                        className="flex h-11 sm:h-10 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 pr-9 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
                       />
                       <button
                         type="button"
@@ -538,7 +538,7 @@ function AuthPageContent({ type }: AuthPageProps) {
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="Re-enter password"
-                        className="flex h-9 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 pr-9 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                        className="flex h-11 sm:h-10 w-full rounded-xl border border-input bg-background px-3 py-1.5 pl-9 pr-9 text-xs sm:text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
                       />
                       <button
                         type="button"
@@ -599,9 +599,7 @@ function AuthPageContent({ type }: AuthPageProps) {
               <button
                 type="submit"
                 disabled={authMutation.isPending || isGoogleLoading}
-                className={`inline-flex w-full mt-1 items-center justify-center gap-2 rounded-xl bg-primary text-xs sm:text-sm font-semibold text-primary-foreground transition-all hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 shadow-md shadow-primary/20 ${
-                  isLogin ? "h-9 sm:h-10" : "h-9"
-                }`}
+                className="inline-flex w-full mt-1 items-center justify-center gap-2 rounded-xl bg-primary text-xs sm:text-sm font-semibold text-primary-foreground transition-all hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 shadow-md shadow-primary/20 h-11 sm:h-10"
               >
                 {authMutation.isPending ? (
                   "Processing..."
@@ -625,9 +623,7 @@ function AuthPageContent({ type }: AuthPageProps) {
                 type="button"
                 onClick={handleGoogleSignIn}
                 disabled={isGoogleLoading || authMutation.isPending}
-                className={`inline-flex w-full items-center justify-center gap-2 rounded-xl border border-border/60 bg-background text-xs sm:text-sm font-semibold text-foreground transition-all hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none shadow-xs ${
-                  isLogin ? "h-9 sm:h-10" : "h-9"
-                }`}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-border/60 bg-background text-xs sm:text-sm font-semibold text-foreground transition-all hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none shadow-xs h-11 sm:h-10"
               >
                 <svg className="h-4 w-4" viewBox="0 0 24 24">
                   <path

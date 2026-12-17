@@ -37,7 +37,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="max-w-md rounded-2xl bg-card border border-border/80 shadow-2xl p-6">
+      <AlertDialogContent className="sm:max-w-md rounded-2xl bg-card border border-border/80 shadow-2xl p-4 sm:p-6">
         <AlertDialogHeader className="space-y-2 text-left">
           <AlertDialogTitle className="text-lg font-bold font-heading text-foreground">
             {title}

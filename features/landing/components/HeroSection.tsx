@@ -25,9 +25,10 @@ export function HeroSection({ initialConfig }: HeroSectionProps) {
   const { data: publicConfig } = usePublicConfigQuery(initialConfig);
   const trialDays = publicConfig?.trialDurationDays ?? 30;
   const targetLessons = publicConfig?.targetLessonsPerSubject ?? 8;
+  const allowFreeTierAllAccess = publicConfig?.allowFreeTierAllAccess ?? true;
 
   return (
-    <section id="hero" className="relative pt-6 pb-12 sm:pt-10 sm:pb-16 lg:pt-14 lg:pb-20 overflow-hidden bg-gradient-to-b from-primary/10 via-background to-muted/30 dark:from-primary/5 dark:via-background dark:to-background transition-colors duration-200">
+    <section id="hero" className="relative pt-6 pb-12 sm:pt-10 sm:pb-16 lg:pt-14 lg:pb-20 overflow-x-clip overflow-y-hidden bg-gradient-to-b from-primary/10 via-background to-muted/30 dark:from-primary/5 dark:via-background dark:to-background transition-colors duration-200">
       {/* Decorative background grid & radial glow */}
       <div className="absolute top-0 right-1/4 w-96 h-96 bg-primary/20 dark:bg-primary/10 rounded-full blur-3xl pointer-events-none -z-10" />
       <div className="absolute top-20 right-10 w-72 h-72 bg-info/20 dark:bg-info/10 rounded-full blur-3xl pointer-events-none -z-10" />
@@ -44,9 +45,9 @@ export function HeroSection({ initialConfig }: HeroSectionProps) {
           {/* Left Column: Headline, Badge, Copy, CTAs */}
           <div className="lg:col-span-6 space-y-6 text-center lg:text-left">
             {/* Top Eyebrow Badge */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 dark:bg-primary/20 text-primary text-xs font-bold tracking-wide uppercase border border-primary/20 shadow-xs">
+            <div className="inline-flex max-w-full items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 dark:bg-primary/20 text-primary text-xs font-bold tracking-wide uppercase border border-primary/20 shadow-xs whitespace-normal text-center">
               <GraduationCap className="w-4 h-4 text-primary shrink-0" />
-              <span>DepEd MELCs Aligned • DO 015 s. 2026 Written-Work Readiness</span>
+              <span className="min-w-0 break-words">DepEd MELCs Aligned • DO 015 s. 2026 Written-Work Readiness</span>
             </div>
 
             {/* Main Headline */}
@@ -68,7 +69,11 @@ export function HeroSection({ initialConfig }: HeroSectionProps) {
               <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3.5 w-full">
                 <Button asChild size="lg" className="w-full sm:w-auto shadow-lg shadow-primary/20 rounded-xl px-7 py-6 text-sm font-bold gap-2">
                   <Link href="/login">
-                    <span>Start {trialDays}-Day Free Trial</span>
+                    {allowFreeTierAllAccess ? (
+                      <span>Start {trialDays}-Day Free Trial</span>
+                    ) : (
+                      <span>Start Free Account</span>
+                    )}
                     <ArrowRight className="w-4 h-4" />
                   </Link>
                 </Button>

@@ -193,7 +193,7 @@ export function OnboardingModal() {
   return (
     <Dialog open={isOpen} onOpenChange={() => {}}>
       <DialogContent
-        className="sm:max-w-md rounded-3xl p-6"
+        className="sm:max-w-md rounded-3xl p-4 sm:p-6"
         onPointerDownOutside={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => e.preventDefault()}
       >

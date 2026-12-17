@@ -16,7 +16,7 @@ export async function getLandingStatsAction(): Promise<LandingStatsResponse> {
   const baseStats = buildCatalogStatsFromConfig(publicConfig);
 
   try {
-    const [liveStudents, liveQuizzesTaken] = await Promise.all([
+    const [liveStudents, studyQuizzesCount, termExamsCount] = await Promise.all([
       prisma.user.count({
         where: {
           roles: {
@@ -26,8 +26,21 @@ export async function getLandingStatsAction(): Promise<LandingStatsResponse> {
           },
         },
       }),
-      prisma.quizAttempt.count(),
+      prisma.quizAttempt.count({
+        where: { mode: { not: "exam" } },
+      }),
+      prisma.quizSession?.count
+        ? prisma.quizSession.count({
+            where: {
+              scope: "term",
+              mode: "exam",
+              completedAt: { not: null },
+            },
+          })
+        : Promise.resolve(0),
     ]);
+
+    const liveQuizzesTaken = studyQuizzesCount + termExamsCount;
 
     if (liveStudents > 0 || liveQuizzesTaken > 0) {
       return {

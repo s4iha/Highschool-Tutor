@@ -34,6 +34,7 @@ export interface LandingStatsData extends CatalogBaselineStats {
   trialDurationDays?: number;
   monthlyPricePhp?: number;
   annualPricePhp?: number;
+  allowFreeTierAllAccess?: boolean;
 }
 
 /**

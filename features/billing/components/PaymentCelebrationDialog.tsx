@@ -55,7 +55,7 @@ function PaymentCelebrationDialogInner() {
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
-      <DialogContent className="sm:max-w-md rounded-3xl p-6 bg-card border-border/60 shadow-2xl text-center">
+      <DialogContent className="sm:max-w-md rounded-3xl p-4 sm:p-6 bg-card border-border/60 shadow-2xl text-center">
         <DialogHeader className="space-y-2 items-center">
           <div className="size-16 rounded-3xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center border border-emerald-500/20 shadow-xs mb-1 animate-bounce">
             {isError || isFailed ? (

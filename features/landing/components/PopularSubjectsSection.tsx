@@ -6,10 +6,14 @@ import Link from "next/link";
 import { BookMarked, ArrowRight } from "lucide-react";
 import { Badge } from "@/shared/components/ui/badge";
 import { UNIQUE_SUBJECT_COUNT } from "@/features/curriculum/utils/curriculum-data";
+import { usePublicConfigQuery } from "@/features/settings";
 import { FEATURED_POPULAR_SUBJECTS } from "../constants/popular-subjects";
 import { cn } from "@/lib/utils";
 
 export function PopularSubjectsSection() {
+  const { data: publicConfig } = usePublicConfigQuery();
+  const allowFreeTierAllAccess = publicConfig?.allowFreeTierAllAccess ?? true;
+  const maxFreeLessons = publicConfig?.maxFreeLessons ?? 3;
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [startX, setStartX] = useState(0);
@@ -145,7 +149,7 @@ export function PopularSubjectsSection() {
                 {/* Card Footer with Price & Link */}
                 <div className="px-5 pb-5 pt-2 flex items-center justify-between border-t border-border">
                   <Badge variant="secondary" className="text-xs font-bold bg-primary/10 text-primary hover:bg-primary/20">
-                    {subject.price}
+                    {allowFreeTierAllAccess ? subject.price : `LESSONS 1–${maxFreeLessons} FREE`}
                   </Badge>
                   <Link
                     href={`/curriculum/${subject.slug}`}

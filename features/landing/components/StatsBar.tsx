@@ -39,7 +39,10 @@ export function StatsBar({ initialData }: StatsBarProps) {
     {
       icon: CheckCircle2,
       value: data.curriculumStandard,
-      label: "Free All-Access Trial",
+      label:
+        data.allowFreeTierAllAccess === false
+          ? "Limited Free Plan"
+          : "Free All-Access Trial",
       sub: data.standardSubtext,
       color: "text-teal-600 dark:text-teal-400 bg-teal-100/80 dark:bg-teal-950/80",
     },

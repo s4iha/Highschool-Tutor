@@ -65,7 +65,7 @@ export function AuthInterceptDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md rounded-3xl p-6 bg-card border-border/60 shadow-2xl">
+      <DialogContent className="sm:max-w-md rounded-3xl p-4 sm:p-6 bg-card border-border/60 shadow-2xl">
         <DialogHeader className="text-center items-center space-y-2">
           <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary border border-primary/20 shadow-xs">
             <Crown className="size-6 text-primary" />
