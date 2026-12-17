@@ -61,6 +61,7 @@ export function AITutorDrawer({
   const [rateLimitNotice, setRateLimitNotice] = React.useState<string | null>(null);
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const { data: publicConfig } = usePublicConfigQuery();
+  const allowFreeTierAllAccess = publicConfig?.allowFreeTierAllAccess ?? true;
   const trialDays = publicConfig?.trialDurationDays ?? 30;
 
   const questionNumber = questionIndex !== undefined ? questionIndex + 1 : 1;
@@ -237,7 +238,9 @@ export function AITutorDrawer({
         onOpenChange(false);
         useUpgradeModalStore.getState().openUpgradeModal({
           featureName: "AI Tutor",
-          reason: `Your ${trialDays}-day free trial has expired. Upgrade to an Annual or Monthly Pass to continue using the Socratic AI Tutor.`,
+          reason: allowFreeTierAllAccess
+            ? `Your ${trialDays}-day free trial has expired. Upgrade to an Annual or Monthly Pass to continue using the Socratic AI Tutor.`
+            : "Upgrade to an Annual or Monthly Pass for unlimited Socratic AI Tutor assistance.",
         });
         setLoading(false);
         return;
@@ -274,7 +277,7 @@ export function AITutorDrawer({
 
   return (
     <Sheet open={isOpen} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex h-full flex-col p-0 sm:max-w-md md:max-w-lg">
+      <SheetContent side="right" className="flex h-full w-full flex-col p-0 sm:max-w-lg overflow-x-hidden">
         {/* Header */}
         <SheetHeader className="border-b border-border/60 p-4 pr-12 bg-muted/20">
           <div className="flex items-center justify-between gap-3">

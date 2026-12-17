@@ -20,6 +20,12 @@ export const FREE_TIER_MAX_TRIAL_SUBJECTS = 3;
 export const FREE_TIER_MAX_LESSONS_PER_SUBJECT = 3;
 export const DEFAULT_TRIAL_DURATION_DAYS = 30;
 
+export type StudentTierMode =
+  | "subscribed"
+  | "full_trial"
+  | "trial_expired"
+  | "limited_free";
+
 export interface TrialStatus {
   isTrialActive: boolean;
   daysRemaining: number;
@@ -37,12 +43,26 @@ export interface SubscriptionTrialOverride {
 /**
  * Calculates trial status based on explicit admin/subscription override first,
  * falling back to the user's registration date.
+ * When allowFreeTierAllAccess is false, time-based trial status is inactive
+ * and non-expired so free lessons 1..N remain permanently accessible.
  */
 export function getTrialStatus(
   createdAt?: string | Date | null,
   trialDays: number = DEFAULT_TRIAL_DURATION_DAYS,
-  subscriptionOverride?: SubscriptionTrialOverride | null
+  subscriptionOverride?: SubscriptionTrialOverride | null,
+  allowFreeTierAllAccess: boolean = true
 ): TrialStatus {
+  if (!allowFreeTierAllAccess) {
+    return {
+      isTrialActive: false,
+      daysRemaining: 0,
+      hoursRemaining: 0,
+      percentRemaining: 0,
+      expiresAt: new Date(0),
+      isExpired: false,
+    };
+  }
+
   const now = Date.now();
   const totalTrialMs = trialDays * 24 * 60 * 60 * 1000;
 
@@ -144,8 +164,11 @@ export function isUserTrialExpired(
 }
 
 export interface TierEntitlements {
+  mode: StudentTierMode;
+  allowFreeTierAllAccess: boolean;
   isSubscribed: boolean;
   isTrialActive: boolean;
+  isExpired: boolean;
   trialStatus?: TrialStatus;
   maxTrialSubjects: number;
   maxLessonsPerSubject: number;
@@ -160,6 +183,8 @@ export interface TierEntitlements {
 export function getTierEntitlements(
   isSubscribed: boolean = false,
   limits?: {
+    isAdmin?: boolean;
+    allowFreeTierAllAccess?: boolean;
     maxTrialSubjects?: number;
     maxLessonsPerSubject?: number;
     enableAiTutorTrial?: boolean;
@@ -168,22 +193,27 @@ export function getTierEntitlements(
     subscriptionOverride?: SubscriptionTrialOverride | null;
   }
 ): TierEntitlements {
+  const allowFreeTierAllAccess = limits?.allowFreeTierAllAccess ?? true;
   const trialStatus =
     limits?.userCreatedAt !== undefined || limits?.subscriptionOverride !== undefined
       ? getTrialStatus(
           limits.userCreatedAt,
           limits?.trialDurationDays ?? DEFAULT_TRIAL_DURATION_DAYS,
-          limits?.subscriptionOverride
+          limits?.subscriptionOverride,
+          allowFreeTierAllAccess
         )
       : undefined;
 
-  const isTrialActive = trialStatus?.isTrialActive ?? false;
-  const isTrialExpired = trialStatus?.isExpired ?? false;
+  const isTrialActive = allowFreeTierAllAccess && (trialStatus?.isTrialActive ?? false);
+  const isTrialExpired = allowFreeTierAllAccess && (trialStatus?.isExpired ?? false);
 
-  if (isSubscribed) {
+  if (isSubscribed || limits?.isAdmin) {
     return {
+      mode: "subscribed",
+      allowFreeTierAllAccess,
       isSubscribed: true,
       isTrialActive: false,
+      isExpired: false,
       trialStatus,
       maxTrialSubjects: Infinity,
       maxLessonsPerSubject: Infinity,
@@ -198,8 +228,11 @@ export function getTierEntitlements(
 
   if (isTrialActive) {
     return {
+      mode: "full_trial",
+      allowFreeTierAllAccess: true,
       isSubscribed: false,
       isTrialActive: true,
+      isExpired: false,
       trialStatus,
       maxTrialSubjects: Infinity,
       maxLessonsPerSubject: Infinity,
@@ -212,12 +245,16 @@ export function getTierEntitlements(
     };
   }
 
-  // Hard locked when trial has expired and user is not subscribed
-  const isHardLocked = isTrialExpired;
+  // Hard locked only when All-Access trial mode is enabled AND trial has expired without subscription
+  const isHardLocked = allowFreeTierAllAccess && isTrialExpired;
+  const mode: StudentTierMode = isHardLocked ? "trial_expired" : "limited_free";
 
   return {
+    mode,
+    allowFreeTierAllAccess,
     isSubscribed: false,
     isTrialActive: false,
+    isExpired: isHardLocked,
     trialStatus,
     maxTrialSubjects: isHardLocked ? 0 : (limits?.maxTrialSubjects ?? FREE_TIER_MAX_TRIAL_SUBJECTS),
     maxLessonsPerSubject: isHardLocked ? 0 : (limits?.maxLessonsPerSubject ?? FREE_TIER_MAX_LESSONS_PER_SUBJECT),

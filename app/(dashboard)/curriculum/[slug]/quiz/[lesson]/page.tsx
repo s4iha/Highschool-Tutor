@@ -1,9 +1,11 @@
 import { notFound, redirect } from "next/navigation";
-import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/features/auth/lib/session";
-import { isAdminRole } from "@/features/auth/lib/rbac";
 import { SUBJECT_BY_SLUG } from "@/features/curriculum/utils/curriculum-data";
-import { canAccessLesson, getTrialStatus } from "@/features/curriculum/utils/tier-guardrails";
+import { canAccessLesson } from "@/features/curriculum/utils/tier-guardrails";
+import {
+  isSubjectAccessAllowed,
+  resolveCurriculumAccessContext,
+} from "@/features/curriculum/utils/tier-access.server";
 import { QuizRunner } from "@/features/curriculum/components/QuizRunner";
 import { CurriculumGuard } from "@/features/curriculum/components/CurriculumGuard";
 
@@ -45,43 +47,38 @@ export default async function LessonQuizPage({ params, searchParams }: QuizPageP
     notFound();
   }
 
-  // Server-side paywall security guardrail: enforce lesson tier access
+  const initialSessionId = resolvedSearchParams.session || resolvedSearchParams.sessionId;
+  if (resolvedSearchParams.mode === "exam" && !initialSessionId) {
+    redirect(`/curriculum/${slug}/exam`);
+  }
+
+  // Server-side paywall security guardrail: enforce subject cap & lesson tier access
   const sessionUser = await getCurrentUser();
-  const isAdmin = isAdminRole(sessionUser?.role);
-  let isSubscribed = isAdmin;
-  if (!isSubscribed && sessionUser?.id) {
-    const activeSub = await prisma.subscription.findFirst({
-      where: {
-        userId: sessionUser.id,
-        status: "ACTIVE",
-        expiresAt: { gte: new Date() },
-      },
-    });
-    isSubscribed = !!activeSub;
+  const ctx = await resolveCurriculumAccessContext(sessionUser);
+
+  if (!isSubjectAccessAllowed(ctx, slug, Boolean(sessionUser?.id))) {
+    redirect(`/curriculum/${slug}?upgrade=true&subjectLimit=true`);
   }
 
-  let adminConfig = null;
-  try {
-    adminConfig = await prisma.adminConfig.findFirst();
-  } catch (cfgErr) {
-    console.warn("Failed to fetch adminConfig in LessonQuizPage:", cfgErr);
-  }
-  const maxFreeLessons = adminConfig?.maxFreeLessons ?? 3;
-  const trialDurationDays = adminConfig?.trialDurationDays ?? 30;
-  const trialStatus = getTrialStatus(sessionUser?.createdAt, trialDurationDays, sessionUser?.subscription);
-
-  if (!canAccessLesson(lessonNumber, isSubscribed, maxFreeLessons, trialStatus.isTrialActive, trialStatus.isExpired)) {
+  if (
+    !canAccessLesson(
+      lessonNumber,
+      ctx.isSubscribed,
+      ctx.maxFreeLessons,
+      ctx.trialStatus.isTrialActive,
+      ctx.trialStatus.isExpired
+    )
+  ) {
     redirect(`/curriculum/${slug}?upgrade=true&lesson=${lessonNumber}`);
   }
 
-  const initialSessionId = resolvedSearchParams.session || resolvedSearchParams.sessionId;
-
   return (
-    <div className="container mx-auto max-w-7xl px-4 sm:px-6">
+    <div className="container mx-auto max-w-7xl px-0 sm:px-6">
       <CurriculumGuard>
         <QuizRunner
           subject={subject}
           lessonNumber={lessonNumber}
+          scope="lesson"
           initialSessionId={initialSessionId}
         />
       </CurriculumGuard>

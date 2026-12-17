@@ -109,7 +109,6 @@ jobs:
       DATABASE_URL: postgresql://mock:mock@localhost:5432/mock?sslmode=disable
       AUTH_SECRET: test-secret-key-for-ci-pipeline-runs-only
       NEXT_TELEMETRY_DISABLED: 1
-      NODE_ENV: production
 
     steps:
       - name: Checkout Code
@@ -136,6 +135,8 @@ jobs:
         run: npx prisma generate
 
       - name: Build Next.js Application
+        env:
+          NODE_ENV: production
         run: npm run build
 
   # ---------------------------------------------------------------------------
@@ -184,6 +185,15 @@ jobs:
 
       - name: Apply Tracked Prisma Migrations
         run: npx prisma migrate deploy
+
+      - name: Run Prisma Seed & Ensure Admin
+        env:
+          ADMIN_EMAIL: admin@highschooltutor.ph
+          ADMIN_PASSWORD: Admin2026!
+        run: |
+          npx prisma db seed
+          npx tsx scripts/ensure-admin.ts --reset-password
+          npx tsx scripts/seed-e2e-fixtures.ts
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium

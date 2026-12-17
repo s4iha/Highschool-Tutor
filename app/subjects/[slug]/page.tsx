@@ -82,6 +82,9 @@ export default async function SubjectScopePage({
             subject={subject}
             initialTargetLessons={resolved.targetLessons}
             initialTrialDurationDays={publicConfig.trialDurationDays}
+            initialAllowFreeTierAllAccess={publicConfig.allowFreeTierAllAccess}
+            initialMaxFreeLessons={publicConfig.maxFreeLessons}
+            initialMaxTrialSubjects={publicConfig.maxTrialSubjects}
           />
         </div>
       </div>

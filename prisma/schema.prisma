@@ -364,27 +364,30 @@ model QuizAttempt {
 }
 
 model QuizSession {
-  id                  String    @id @default(cuid())
-  userId              String?
-  subjectSlug         String
-  lessonNumber        Int
-  lessonTitle         String    @default("")
-  mode                String    @default("study")
-  questionCount       Int       @default(10)
-  timeLimitMinutes    Int?
-  expiresAt           DateTime?
-  activeQuestionIndex Int       @default(0)
-  questions           Json
-  userAnswers         Json?
-  score               Int?
-  total               Int?
-  completedAt         DateTime?
-  createdAt           DateTime  @default(now())
+  id                   String    @id @default(cuid())
+  userId               String?
+  subjectSlug          String
+  scope                String    @default("lesson")
+  lessonNumber         Int?
+  lessonTitle          String    @default("")
+  mode                 String    @default("study")
+  distributionStrategy String?
+  questionCount        Int       @default(10)
+  timeLimitMinutes     Int?
+  expiresAt            DateTime?
+  activeQuestionIndex  Int       @default(0)
+  questions            Json
+  userAnswers          Json?
+  score                Int?
+  total                Int?
+  completedAt          DateTime?
+  createdAt            DateTime  @default(now())
 
   user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
   @@index([userId, completedAt, createdAt])
+  @@index([userId, subjectSlug, scope, completedAt])
   @@index([subjectSlug, lessonNumber])
   @@map("quiz_sessions")
 }
@@ -479,12 +482,14 @@ model AdminConfig {
   availableQuestionCounts  String   @default("5, 10, 15, 20")
   examModeQuestionCount    Int      @default(30)
   examModeTimeLimitMinutes Int      @default(60)
+  examDistributionStrategy String   @default("even")
   gcashReceiverNumber      String   @default("0917-888-4321")
   gcashAccountName         String   @default("HIGHSCHOOL TUTOR PH")
   mayaReceiverNumber       String   @default("0918-999-8765")
   mayaAccountName          String   @default("HIGHSCHOOL TUTOR PH")
   enableAiTutorTrial       Boolean  @default(true)
   promoDiscountPercent     Int      @default(20)
+  allowFreeTierAllAccess   Boolean  @default(true)
   updatedAt                DateTime @updatedAt
 
   @@map("admin_config")

@@ -19,6 +19,7 @@ import {
   targetedPracticeInputSchema,
 } from "../schemas/curriculum.schema";
 import { selectTargetedPracticeQuestions } from "../utils/quiz-sampler";
+import { normalizeQuestionStem as normalizeStemKey } from "../utils/question-stem";
 import {
   getSubjectLessonMelcBundles,
   getLessonMelcBundle,
@@ -43,6 +44,7 @@ import {
   canAccessLesson,
   getTrialStatus,
   FREE_TIER_MAX_TRIAL_SUBJECTS,
+  FREE_TIER_MAX_LESSONS_PER_SUBJECT,
 } from "../utils/tier-guardrails";
 import { sanitizeAiActionError } from "../utils/ai-error";
 import type {
@@ -251,18 +253,30 @@ export async function ensureSubjectEnrolledAction(subjectSlug: string): Promise<
         })
       : null;
 
-    let adminConfig = null;
+    let adminConfig: {
+      allowFreeTierAllAccess?: boolean;
+      maxTrialSubjects?: number;
+      trialDurationDays?: number;
+    } | null = null;
     try {
-      adminConfig = await prisma.adminConfig.findFirst();
+      adminConfig = await prisma.adminConfig.findFirst({
+        select: {
+          allowFreeTierAllAccess: true,
+          maxTrialSubjects: true,
+          trialDurationDays: true,
+        },
+      });
     } catch (cfgErr) {
       console.warn("prisma.adminConfig.findFirst failed in ensureSubjectEnrolledAction, using defaults:", cfgErr);
     }
+    const allowFreeTierAllAccess = adminConfig?.allowFreeTierAllAccess ?? true;
     const maxTrialSubjects = adminConfig?.maxTrialSubjects ?? FREE_TIER_MAX_TRIAL_SUBJECTS;
     const trialDays = adminConfig?.trialDurationDays ?? 30;
     const trialStatus = getTrialStatus(
       user?.createdAt,
       trialDays,
-      sessionUser.subscription
+      sessionUser.subscription,
+      allowFreeTierAllAccess
     );
     const isAdmin = isAdminRole(sessionUser.role);
 
@@ -270,7 +284,9 @@ export async function ensureSubjectEnrolledAction(subjectSlug: string): Promise<
       return {
         success: false,
         enrolled: false,
-        error: `Free tier limit reached: Your ${trialDays}-day free trial has ended or you have reached the maximum allowed trial subjects (${maxTrialSubjects}). Upgrade to HighSchool Tutor Pass to unlock all subjects.`,
+        error: allowFreeTierAllAccess
+          ? `Free tier limit reached: Your ${trialDays}-day free trial has ended or you have reached the maximum allowed trial subjects (${maxTrialSubjects}). Upgrade to HighSchool Tutor Pass to unlock all subjects.`
+          : `Free tier limit reached: Limited Free Plan accounts can enroll in up to maximum free subjects (${maxTrialSubjects}). Upgrade to HighSchool Tutor Pass to unlock all subjects.`,
       };
     }
 
@@ -292,15 +308,6 @@ export async function ensureSubjectEnrolledAction(subjectSlug: string): Promise<
       error: error instanceof Error ? error.message : "Failed to enroll subject",
     };
   }
-}
-
-function normalizeStemKey(stem: string): string {
-  return stem
-    .toLowerCase()
-    .replace(/^(kumusta|magandang araw|hello|hi|greetings)[\s!,.-]*/i, "")
-    .replace(/^(question|tanong|\d+)[\s.:-]+/i, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
 }
 
 export async function getQuizAction(
@@ -551,7 +558,7 @@ export async function askTutorAction(rawInput: unknown): Promise<{
     const input = askTutorInputSchema.parse(rawInput);
     const sessionUser = await getCurrentUser();
 
-    // Enforce 30-Day Trial Hard Gate for AI Tutoring
+    // Enforce Trial Hard Gate ONLY when Free Tier All-Access Mode is enabled
     if (sessionUser?.id && !isAdminRole(sessionUser.role)) {
       const activeSub = await prisma.subscription.findFirst({
         where: {
@@ -560,7 +567,27 @@ export async function askTutorAction(rawInput: unknown): Promise<{
           expiresAt: { gte: new Date() },
         },
       });
-      const trialStatus = getTrialStatus(sessionUser.createdAt, undefined, sessionUser.subscription);
+      let allowFreeTierAllAccess = true;
+      let liveTrialDays = 30;
+      try {
+        const adminConfig = await prisma.adminConfig?.findFirst({
+          select: { allowFreeTierAllAccess: true, trialDurationDays: true },
+        });
+        if (typeof adminConfig?.allowFreeTierAllAccess === "boolean") {
+          allowFreeTierAllAccess = adminConfig.allowFreeTierAllAccess;
+        }
+        if (typeof adminConfig?.trialDurationDays === "number" && adminConfig.trialDurationDays >= 1) {
+          liveTrialDays = adminConfig.trialDurationDays;
+        }
+      } catch {
+        // Fallback safely when AdminConfig mock/table unavailable
+      }
+      const trialStatus = getTrialStatus(
+        sessionUser.createdAt,
+        liveTrialDays,
+        sessionUser.subscription,
+        allowFreeTierAllAccess
+      );
       if (!activeSub && trialStatus.isExpired) {
         return {
           success: false,
@@ -718,24 +745,32 @@ export async function batchTranslateAction(rawInput: unknown): Promise<{
           })
         : null;
 
-      const adminConfig = prisma.adminConfig?.findFirst
-        ? await prisma.adminConfig
-            .findFirst({ select: { trialDurationDays: true } })
-            .catch(() => null)
-        : null;
+      let adminConfig: { trialDurationDays?: number; allowFreeTierAllAccess?: boolean } | null = null;
+      try {
+        if (prisma.adminConfig?.findFirst) {
+          adminConfig = await prisma.adminConfig.findFirst({
+            select: { trialDurationDays: true, allowFreeTierAllAccess: true },
+          });
+        }
+      } catch {
+        // Fallback cleanly to defaults
+      }
       const liveTrialDays = adminConfig?.trialDurationDays ?? 30;
+      const allowFreeTierAllAccess = adminConfig?.allowFreeTierAllAccess ?? true;
       const trialStatus = getTrialStatus(
         sessionUser?.createdAt,
         liveTrialDays,
-        sessionUser?.subscription
+        sessionUser?.subscription,
+        allowFreeTierAllAccess
       );
       const hasAdminAccess = isAdminRole(sessionUser?.role);
 
       if (!activeSub && !trialStatus.isTrialActive && !hasAdminAccess) {
         return {
           success: false,
-          error:
-            "DIALECT_PREMIUM_REQUIRED: Regional mother-tongue dialects (Cebuano, Ilocano, Hiligaynon, etc.) require an active HighSchool Tutor pass or active free trial.",
+          error: allowFreeTierAllAccess
+            ? "DIALECT_PREMIUM_REQUIRED: Regional mother-tongue dialects (Cebuano, Ilocano, Hiligaynon, etc.) require an active HighSchool Tutor pass or active free trial."
+            : "DIALECT_PREMIUM_REQUIRED: Regional mother-tongue dialects require an active HighSchool Tutor pass on the Limited Free Plan (English and Taglish are always free).",
         };
       }
     }
@@ -745,16 +780,23 @@ export async function batchTranslateAction(rawInput: unknown): Promise<{
       return { success: false, error: creditCheck.error };
     }
 
+    const hasExplanation = input.explanation.trim().length > 0;
     const translated = await batchTranslateQuizQuestion(
       {
         question: input.question,
         options: input.options,
-        explanation: input.explanation,
+        explanation: hasExplanation ? input.explanation : "",
       },
       input.language
     );
 
-    return { success: true, data: translated };
+    return {
+      success: true,
+      data: {
+        ...translated,
+        explanation: hasExplanation ? translated.explanation : "",
+      },
+    };
   } catch (error) {
     console.error("batchTranslateAction error:", error);
     return {
@@ -849,6 +891,7 @@ export async function getSubjectProgressAction(subjectSlug: string): Promise<{
       where: {
         subjectSlug,
         userId: sessionUser.id,
+        mode: { not: "exam" },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -939,7 +982,7 @@ export async function getUserQuizAttemptsAction(limit = 10): Promise<{
     }
 
     const records = await prisma.quizAttempt.findMany({
-      where: { userId: sessionUser.id },
+      where: { userId: sessionUser.id, mode: { not: "exam" } },
       orderBy: { createdAt: "desc" },
       take: limit,
     });
@@ -1016,11 +1059,12 @@ export async function getSubjectWeakPointsAction(subjectSlug: string): Promise<{
       };
     }
 
-    // Query attempts in reverse chronological order
+    // Query attempts in reverse chronological order (excluding legacy per-lesson exams)
     const attempts = await prisma.quizAttempt.findMany({
       where: {
         subjectSlug,
         userId: sessionUser.id,
+        mode: { not: "exam" },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -1104,9 +1148,10 @@ export async function createTargetedPracticeAction(rawInput: unknown): Promise<{
     const input = targetedPracticeInputSchema.parse(rawInput);
     const sessionUser = await getCurrentUser();
 
-    // Check tier / trial access
-    let isSubscribed = false;
-    if (sessionUser?.id) {
+    // Check tier / trial / limited-free access with live AdminConfig
+    const isAdmin = isAdminRole(sessionUser?.role);
+    let isSubscribed = isAdmin;
+    if (!isSubscribed && sessionUser?.id) {
       const activeSub = await prisma.subscription.findFirst({
         where: {
           userId: sessionUser.id,
@@ -1116,12 +1161,50 @@ export async function createTargetedPracticeAction(rawInput: unknown): Promise<{
       });
       isSubscribed = !!activeSub;
     }
-    const trialStatus = getTrialStatus(sessionUser?.createdAt, undefined, sessionUser?.subscription);
-    if (!canAccessLesson(input.lessonNumber, isSubscribed, 3, trialStatus.isTrialActive, trialStatus.isExpired)) {
+
+    let adminConfig: {
+      allowFreeTierAllAccess?: boolean;
+      maxFreeLessons?: number;
+      trialDurationDays?: number;
+    } | null = null;
+    try {
+      if (prisma.adminConfig?.findFirst) {
+        adminConfig = await prisma.adminConfig.findFirst({
+          select: {
+            allowFreeTierAllAccess: true,
+            maxFreeLessons: true,
+            trialDurationDays: true,
+          },
+        });
+      }
+    } catch {
+      // Fallback cleanly to defaults
+    }
+    const allowFreeTierAllAccess = adminConfig?.allowFreeTierAllAccess ?? true;
+    const maxFreeLessons = adminConfig?.maxFreeLessons ?? FREE_TIER_MAX_LESSONS_PER_SUBJECT;
+    const trialDays = adminConfig?.trialDurationDays ?? 30;
+
+    const trialStatus = getTrialStatus(
+      sessionUser?.createdAt,
+      trialDays,
+      sessionUser?.subscription,
+      allowFreeTierAllAccess
+    );
+    if (!canAccessLesson(input.lessonNumber, isSubscribed, maxFreeLessons, trialStatus.isTrialActive, trialStatus.isExpired)) {
       return {
         success: false,
         error: trialStatus.isExpired ? "TRIAL_EXPIRED" : "Lesson locked. Upgrade to unlock all lessons.",
       };
+    }
+
+    if (sessionUser?.id && !isAdmin) {
+      const enrollCheck = await ensureSubjectEnrolledAction(input.subjectSlug);
+      if (!enrollCheck.success) {
+        return {
+          success: false,
+          error: enrollCheck.error || "SUBJECT_LIMIT_REACHED",
+        };
+      }
     }
 
     const quizResult = await getQuizAction(input.subjectSlug, input.lessonNumber);
@@ -1136,6 +1219,7 @@ export async function createTargetedPracticeAction(rawInput: unknown): Promise<{
             userId: sessionUser.id,
             subjectSlug: input.subjectSlug,
             lessonNumber: input.lessonNumber,
+            NOT: { mode: "exam", scope: "lesson" },
           },
           orderBy: { createdAt: "desc" },
           take: 5,

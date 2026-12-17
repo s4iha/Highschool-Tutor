@@ -30,6 +30,9 @@ export interface SubjectScopeViewProps {
   subject: SubjectScopeDefinition;
   initialTargetLessons?: number;
   initialTrialDurationDays?: number;
+  initialAllowFreeTierAllAccess?: boolean;
+  initialMaxFreeLessons?: number;
+  initialMaxTrialSubjects?: number;
 }
 
 const JHS_GRADES_LIST = ["Grade 7", "Grade 8", "Grade 9", "Grade 10"] as const;
@@ -39,12 +42,21 @@ export function SubjectScopeView({
   subject,
   initialTargetLessons,
   initialTrialDurationDays,
+  initialAllowFreeTierAllAccess,
+  initialMaxFreeLessons,
+  initialMaxTrialSubjects,
 }: SubjectScopeViewProps) {
   const { data: publicConfig } = usePublicConfigQuery();
   const effectiveTargetLessons =
     initialTargetLessons ?? publicConfig?.targetLessonsPerSubject ?? 8;
   const trialDays =
     initialTrialDurationDays ?? publicConfig?.trialDurationDays ?? 30;
+  const allowFreeTierAllAccess =
+    initialAllowFreeTierAllAccess ?? publicConfig?.allowFreeTierAllAccess ?? true;
+  const maxFreeLessons =
+    initialMaxFreeLessons ?? publicConfig?.maxFreeLessons ?? 3;
+  const maxTrialSubjects =
+    initialMaxTrialSubjects ?? publicConfig?.maxTrialSubjects ?? 3;
   // Determine initial grade and quarter for JHS subjects
   const initialGrade = useMemo(() => {
     if (subject.grade && (JHS_GRADES_LIST as readonly string[]).includes(subject.grade)) {
@@ -285,7 +297,9 @@ export function SubjectScopeView({
           </Button>
 
           <span className="text-xs text-muted-foreground font-medium">
-            {trialDays}-day all-access trial • No credit card required
+            {allowFreeTierAllAccess
+              ? `${trialDays}-day all-access trial • No credit card required`
+              : `Lessons 1–${maxFreeLessons} free (up to ${maxTrialSubjects} subjects) • Upgrade anytime`}
           </span>
         </div>
       </div>

@@ -16,12 +16,15 @@ import {
   Crown,
   Clock,
   Timer,
+  History,
+  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Subject, Lesson } from "../types/curriculum.types";
 import { getLessonsAction, getSubjectProgressAction } from "../actions/curriculum.actions";
-import { canAccessLesson, getTrialStatus } from "../utils/tier-guardrails";
+import { canAccessExamMode, canAccessLesson, getTrialStatus } from "../utils/tier-guardrails";
+import { useSubjectExamHistoryQuery } from "../hooks/useExamHistory";
 import { useUser } from "@/features/auth/hooks/useUser";
 import { isAdminRole } from "@/features/auth/lib/rbac";
 import { usePublicConfigQuery } from "@/features/settings";
@@ -42,7 +45,6 @@ import { Skeleton } from "@/shared/components/ui/skeleton";
 import { GradeTermPicker } from "./GradeTermPicker";
 import { ActiveQuizResumptionCard } from "./ActiveQuizResumptionCard";
 import { SubjectWeakPointsCard } from "./SubjectWeakPointsCard";
-import { LessonReaderModal } from "./LessonReaderModal";
 import { AiPromptsHelpModal } from "@/shared/components/ui/AiPromptsHelpModal";
 import { AiPromptsFab } from "@/shared/components/ui/AiPromptsFab";
 import {
@@ -52,17 +54,33 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/shared/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLinkItem,
+  DropdownMenuSeparator,
+} from "@/shared/components/ui/dropdown-menu";
 
 interface LessonListProps {
   subject: Subject;
   isSubscribed?: boolean;
+  isSubjectLocked?: boolean;
+  enrolledSubjectsCount?: number;
+  maxTrialSubjects?: number;
 }
 
-export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
+export function LessonList({
+  subject,
+  isSubscribed = false,
+  isSubjectLocked = false,
+  enrolledSubjectsCount,
+  maxTrialSubjects: propMaxTrialSubjects,
+}: LessonListProps) {
   const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = React.useState(false);
   const [selectedLessonForMode, setSelectedLessonForMode] = React.useState<Lesson | null>(null);
-  const [selectedLessonForReading, setSelectedLessonForReading] = React.useState<Lesson | null>(null);
   const [userSelectedCount, setUserSelectedCount] = React.useState<number | null>(null);
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -76,26 +94,54 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
 
   React.useEffect(() => {
     if (searchParams.get("upgrade") === "true") {
+      const isExam = searchParams.get("exam") === "true";
+      const isSubjectLimit = searchParams.get("subjectLimit") === "true";
       const lesson = searchParams.get("lesson");
       openUpgradeModal({
-        featureName: lesson ? `Lesson ${lesson} Quiz` : "Premium Curriculum",
-        reason: "Unlock full access to all curriculum lessons and interactive practice tests.",
+        featureName: isExam
+          ? "Official Exam Mode & Grade Transmutation"
+          : isSubjectLimit
+          ? `${subject.name} Subject Access`
+          : lesson
+          ? `Lesson ${lesson} Quiz`
+          : "Premium Curriculum",
+        reason: isExam
+          ? "Upgrade to an Annual or Monthly Pass to unlock official timed quarterly and semester exams with recorded DepEd DO 015 s. 2026 transmutation grades."
+          : isSubjectLimit
+          ? `Free accounts can access up to ${propMaxTrialSubjects ?? 3} subjects. Upgrade to unlock ${subject.name} and all DepEd subjects.`
+          : "Unlock full access to all curriculum lessons and interactive practice tests.",
       });
     }
-  }, [searchParams, openUpgradeModal]);
+  }, [searchParams, openUpgradeModal, subject.name, propMaxTrialSubjects]);
 
   const { data: config } = usePublicConfigQuery();
+  const allowFreeTierAllAccess = config?.allowFreeTierAllAccess ?? true;
   const maxFreeLessons = config?.maxFreeLessons ?? 3;
+  const maxTrialSubjects = propMaxTrialSubjects ?? config?.maxTrialSubjects ?? 3;
   const trialDurationDays = config?.trialDurationDays ?? 30;
   const targetLessonsPerSubject = config?.targetLessonsPerSubject ?? 8;
   const examModeQuestionCount = config?.examModeQuestionCount ?? 30;
   const examModeTimeLimitMinutes = config?.examModeTimeLimitMinutes ?? 60;
 
   const trialStatus = React.useMemo(() => {
-    return getTrialStatus(user?.createdAt, trialDurationDays, user?.subscription);
-  }, [user?.createdAt, trialDurationDays, user?.subscription]);
+    return getTrialStatus(
+      user?.createdAt,
+      trialDurationDays,
+      user?.subscription,
+      allowFreeTierAllAccess
+    );
+  }, [user?.createdAt, trialDurationDays, user?.subscription, allowFreeTierAllAccess]);
 
   const isTrialActive = trialStatus.isTrialActive;
+  const isEntitledToExam = canAccessExamMode(
+    effectiveIsSubscribed,
+    isAdminRole(user?.role),
+    isTrialActive
+  );
+  const examCtaLabel =
+    subject.level === "Senior High School"
+      ? "Take Semester Exam"
+      : "Take Quarterly Exam";
 
   const questionCountOptions = React.useMemo(() => {
     const raw = config?.availableQuestionCounts || "5, 10, 15, 20";
@@ -138,6 +184,9 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
   };
 
   const loading = loadingLessons || loadingProgress;
+  const { data: examHistory } = useSubjectExamHistoryQuery(subject.slug, Boolean(user));
+  const examAttemptsCount = examHistory?.attempts?.length ?? 0;
+  const bestExamGrade = examHistory?.bestAttempt?.transmutedGrade;
 
   React.useEffect(() => {
     const reconfigureLessonStr = searchParams.get("reconfigure");
@@ -171,9 +220,11 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
     e.preventDefault();
     openUpgradeModal({
       featureName: lesson.title,
-      reason: trialStatus.isExpired
-        ? "Your 30-day trial has expired. Upgrade to unlock all lessons and unlimited AI tutoring."
-        : `Unlock all lessons & full DepEd competencies for ${subject.name}.`,
+      reason: isSubjectLocked
+        ? `Free accounts can enroll in up to ${maxTrialSubjects} subjects. Upgrade to unlock ${subject.name}.`
+        : trialStatus.isExpired
+        ? `Your ${trialDurationDays}-day trial has expired. Upgrade to unlock all lessons and unlimited AI tutoring.`
+        : `Lessons 1–${maxFreeLessons} are free on the Limited Free Plan. Upgrade to unlock Lesson ${lesson.number} & all DepEd competencies for ${subject.name}.`,
     });
   };
 
@@ -221,68 +272,137 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
               <span className="text-xs font-semibold text-muted-foreground">
                 {subject.grade} — {subject.term}
               </span>
-              {effectiveIsSubscribed ? (
-                <Badge
-                  variant="outline"
-                  className="text-xs gap-1 font-semibold border-emerald-500/40 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 ml-1"
-                >
-                  <Crown className="size-3" />
-                  Full Access Pass
-                </Badge>
-              ) : isTrialActive ? (
-                <Badge
-                  variant="outline"
-                  className="text-xs gap-1 font-semibold border-emerald-500/40 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 ml-1"
-                >
-                  <Timer className="size-3" />
-                  {trialStatus.daysRemaining}d Trial Left
-                </Badge>
-              ) : (
-                <Badge
-                  variant="outline"
-                  className="text-xs gap-1 font-semibold border-amber-500/40 text-amber-600 dark:text-amber-400 bg-amber-500/10 ml-1"
-                >
-                  Trial Expired
-                </Badge>
+              {!effectiveIsSubscribed && (
+                isTrialActive ? (
+                  <Badge
+                    variant="outline"
+                    className="text-xs gap-1 font-semibold border-emerald-500/40 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 ml-1"
+                  >
+                    <Timer className="size-3" />
+                    {trialStatus.daysRemaining}d Trial Left
+                  </Badge>
+                ) : !allowFreeTierAllAccess ? (
+                  <Badge
+                    variant="outline"
+                    className="text-xs gap-1 font-semibold border-primary/40 text-primary bg-primary/10 ml-1"
+                  >
+                    Limited Free Tier
+                  </Badge>
+                ) : (
+                  <Badge
+                    variant="outline"
+                    className="text-xs gap-1 font-semibold border-amber-500/40 text-amber-600 dark:text-amber-400 bg-amber-500/10 ml-1"
+                  >
+                    Trial Expired
+                  </Badge>
+                )
               )}
             </div>
             <h1 className="text-2xl font-bold tracking-tight sm:text-4xl text-foreground font-heading">
               {subject.name}
             </h1>
             <p className="text-xs sm:text-sm text-muted-foreground max-w-3xl">
-              Master each lesson competency. Practice in Study mode for AI Socratic hints or take Exam mode for graded mastery.
+              Master each lesson competency in Study Mode with AI Socratic hints, then test your mastery across the entire {subject.level === "Senior High School" ? "semester" : "quarter"} with the {subject.level === "Senior High School" ? "Semester" : "Quarterly"} Exam.
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            {!effectiveIsSubscribed && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  openUpgradeModal({
-                    featureName: subject.name,
-                    reason: "Upgrade to unlock all lessons and unlimited AI tutoring.",
-                  })
-                }
-                className="gap-1.5 border-primary/40 text-primary hover:bg-primary/10"
-              >
-                <Crown className="size-3.5" />
-                <span>Upgrade Plan</span>
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleRefresh}
-              disabled={refreshing || loading}
-              className="w-fit gap-1.5"
-            >
-              <RefreshCw
-                className={`size-3.5 ${refreshing ? "animate-spin" : ""}`}
-              />
-              <span>Sync</span>
-            </Button>
+          <div className="flex flex-col items-stretch md:items-end gap-1.5 w-full md:w-auto shrink-0">
+            <div className="flex flex-row items-center gap-2 w-full md:w-auto">
+              {isEntitledToExam ? (
+                <Button
+                  size="sm"
+                  asChild
+                  className="flex-1 sm:flex-initial min-h-[44px] sm:min-h-9 justify-center gap-1.5 rounded-xl font-bold shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Link href={`/curriculum/${subject.slug}/exam`}>
+                    <Trophy className="size-3.5 shrink-0" />
+                    <span>{examCtaLabel}</span>
+                  </Link>
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    openUpgradeModal({
+                      featureName: "Official Exam Mode & Grade Transmutation",
+                      reason:
+                        "Upgrade to an Annual or Monthly Pass to unlock official timed quarterly and semester exams with recorded DepEd DO 015 s. 2026 transmutation grades.",
+                    })
+                  }
+                  className="flex-1 sm:flex-initial min-h-[44px] sm:min-h-9 justify-center gap-1.5 rounded-xl font-bold shadow-xs bg-amber-500 hover:bg-amber-600 text-white whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Crown className="size-3.5 shrink-0" />
+                  <span>{examCtaLabel}</span>
+                </Button>
+              )}
+
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-label="Subject actions"
+                    className="min-h-[44px] sm:min-h-9 gap-1.5 rounded-xl font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <span>Actions</span>
+                    <ChevronDown className="size-3.5 text-muted-foreground" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuLinkItem
+                    href={`/curriculum/${subject.slug}/exam/history`}
+                    className="justify-between"
+                  >
+                    <span className="flex items-center gap-2">
+                      <History className="size-4 text-primary shrink-0" />
+                      <span>Exam History</span>
+                    </span>
+                    {examAttemptsCount > 0 && (
+                      <Badge
+                        variant="secondary"
+                        className="ml-2 text-[10px] font-bold px-1.5 py-0"
+                      >
+                        {bestExamGrade ? `${bestExamGrade}%` : examAttemptsCount}
+                      </Badge>
+                    )}
+                  </DropdownMenuLinkItem>
+
+                  {!effectiveIsSubscribed && (
+                    <DropdownMenuItem
+                      onClick={() =>
+                        openUpgradeModal({
+                          featureName: subject.name,
+                          reason: "Upgrade to unlock all lessons and unlimited AI tutoring.",
+                        })
+                      }
+                    >
+                      <Crown className="size-4 text-primary shrink-0" />
+                      <span>Upgrade Plan</span>
+                    </DropdownMenuItem>
+                  )}
+
+                  <DropdownMenuSeparator />
+
+                  <DropdownMenuItem
+                    disabled={refreshing || loading}
+                    onClick={handleRefresh}
+                  >
+                    <RefreshCw
+                      className={`size-4 text-muted-foreground shrink-0 ${refreshing ? "animate-spin" : ""}`}
+                    />
+                    <span>Sync Progress</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+
+            <p className="text-[11px] font-medium text-muted-foreground md:text-right">
+              {examModeQuestionCount} Items •{" "}
+              {examModeTimeLimitMinutes > 0
+                ? `${examModeTimeLimitMinutes} mins`
+                : "Untimed"}
+            </p>
           </div>
         </div>
       </div>
@@ -345,12 +465,43 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
           </h2>
           {!effectiveIsSubscribed && (
             <span className="text-xs text-muted-foreground font-medium">
-              {isTrialActive
-                ? "All Lessons Unlocked during 30-Day Free Trial"
+              {isSubjectLocked
+                ? `Free Subject Cap Reached (${enrolledSubjectsCount ?? maxTrialSubjects}/${maxTrialSubjects}) • Upgrade to Unlock`
+                : isTrialActive
+                ? `All Lessons Unlocked during ${trialDurationDays}-Day Free Trial`
+                : !allowFreeTierAllAccess
+                ? `Lessons 1–${maxFreeLessons} Free • Upgrade for Lessons ${maxFreeLessons + 1}+ & Official Exams`
                 : "Free Trial Expired • Upgrade to Access All Lessons"}
             </span>
           )}
         </div>
+
+        {isSubjectLocked && !effectiveIsSubscribed && (
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs">
+            <div className="space-y-1">
+              <p className="font-bold text-foreground">
+                Subject Cap Reached ({enrolledSubjectsCount ?? maxTrialSubjects} / {maxTrialSubjects} Free Subjects)
+              </p>
+              <p className="text-muted-foreground">
+                You have already enrolled in {maxTrialSubjects} free subjects. Upgrade to a Full Access Pass to study {subject.name} and unlock all DepEd courses.
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() =>
+                openUpgradeModal({
+                  featureName: subject.name,
+                  reason: `Unlock ${subject.name} and unlimited DepEd subjects across JHS & SHS.`,
+                })
+              }
+              className="shrink-0 gap-1.5 rounded-xl font-semibold min-h-11 sm:min-h-9"
+            >
+              <Crown className="size-3.5" />
+              <span>Upgrade to Unlock</span>
+            </Button>
+          </div>
+        )}
 
         {loading ? (
           <div className="space-y-3">
@@ -374,14 +525,22 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
               const stat = progress.lessonScores[lesson.number];
               const isMastered = stat?.status === "Mastered";
               const isNeedsReview = stat?.status === "Needs Review";
-              const isAccessible = canAccessLesson(lesson.number, effectiveIsSubscribed, maxFreeLessons, isTrialActive, trialStatus.isExpired);
+              const isAccessible =
+                !isSubjectLocked &&
+                canAccessLesson(
+                  lesson.number,
+                  effectiveIsSubscribed,
+                  maxFreeLessons,
+                  isTrialActive,
+                  trialStatus.isExpired
+                );
 
               return (
                 <Card
                   key={lesson.number}
                   onClick={(e) => {
                     if (isAccessible) {
-                      setSelectedLessonForReading(lesson);
+                      router.push(`/curriculum/${subject.slug}/lesson/${lesson.number}`);
                     } else {
                       handleLockedLessonClick(e, lesson);
                     }
@@ -470,14 +629,14 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedLessonForReading(lesson);
-                            }}
-                            className="flex-1 sm:flex-initial rounded-xl text-xs font-semibold gap-1.5 h-8 border-border/80 hover:bg-primary/5 hover:text-primary cursor-pointer"
+                            asChild
+                            onClick={(e) => e.stopPropagation()}
+                            className="flex-1 sm:flex-initial min-h-[44px] sm:min-h-9 rounded-xl text-xs font-semibold gap-1.5 border-border/80 hover:bg-primary/5 hover:text-primary cursor-pointer"
                           >
-                            <BookOpen className="size-3.5 text-primary" />
-                            <span>View Lesson</span>
+                            <Link href={`/curriculum/${subject.slug}/lesson/${lesson.number}`}>
+                              <BookOpen className="size-3.5 text-primary" />
+                              <span>View Lesson</span>
+                            </Link>
                           </Button>
 
                           <Button
@@ -486,7 +645,7 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
                               e.stopPropagation();
                               setSelectedLessonForMode(lesson);
                             }}
-                            className="flex-1 sm:flex-initial rounded-xl text-xs font-bold gap-1.5 h-8 bg-primary text-primary-foreground shadow-xs cursor-pointer"
+                            className="flex-1 sm:flex-initial min-h-[44px] sm:min-h-9 rounded-xl text-xs font-bold gap-1.5 bg-primary text-primary-foreground shadow-xs cursor-pointer"
                           >
                             <Play className="size-3.5 fill-current" />
                             <span>Take Quiz</span>
@@ -500,7 +659,7 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
                           }}
                           variant="secondary"
                           size="sm"
-                          className="w-full sm:w-auto gap-1.5 text-xs rounded-xl text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 cursor-pointer"
+                          className="w-full sm:w-auto min-h-[44px] sm:min-h-9 gap-1.5 text-xs rounded-xl text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 cursor-pointer"
                         >
                           <Lock className="size-3.5" />
                           <span>Unlock Lesson</span>
@@ -521,8 +680,8 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
           open={!!selectedLessonForMode}
           onOpenChange={(open) => !open && setSelectedLessonForMode(null)}
         >
-          <DialogContent className="sm:max-w-lg rounded-3xl p-6">
-            <DialogHeader className="space-y-2">
+          <DialogContent className="sm:max-w-lg rounded-3xl p-4 sm:p-6">
+            <DialogHeader className="space-y-2 pr-8">
               <div className="flex items-center gap-2 text-primary text-xs font-bold uppercase tracking-wider">
                 <BookOpen className="size-4" />
                 <span>Lesson {selectedLessonForMode.number}</span>
@@ -531,7 +690,7 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
                 {selectedLessonForMode.title}
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
-                Configure quiz items and select your preferred learning mode for this DepEd competency.
+                Choose how many practice questions to review in Study Mode for this DepEd competency.
               </DialogDescription>
             </DialogHeader>
 
@@ -540,10 +699,10 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
               <div className="flex items-center justify-between">
                 <div>
                   <label className="text-xs font-bold text-foreground block">
-                    1. Study Mode Question Count
+                    Study Mode Question Count
                   </label>
                   <span className="text-[10px] text-muted-foreground">
-                    Applies to Study Mode only (Exam Mode is fixed by Admin)
+                    Untimed &amp; guided with instant feedback and AI Socratic hints
                   </span>
                 </div>
                 <span className="text-[11px] text-muted-foreground flex items-center gap-1 font-medium">
@@ -570,7 +729,7 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
                       type="button"
                       onClick={() => setSelectedCount(count)}
                       className={cn(
-                        "py-2 px-1 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center",
+                        "min-h-[44px] py-2 px-1 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center",
                         isSelected
                           ? "border-primary bg-primary/10 text-primary font-bold shadow-xs scale-102 ring-1 ring-primary"
                           : "border-border/60 text-muted-foreground hover:text-foreground hover:border-border hover:bg-muted/40"
@@ -584,133 +743,37 @@ export function LessonList({ subject, isSubscribed = false }: LessonListProps) {
               </div>
             </div>
 
-            {/* Mode Selection Cards */}
-            <div className="space-y-2 pt-2">
-              <label className="text-xs font-bold text-foreground">
-                2. Select Mode &amp; Start
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Study Mode Card */}
-                <div className="p-4 rounded-2xl border border-border bg-card hover:border-primary/50 transition-all flex flex-col justify-between space-y-3">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20">
-                        <BookOpen className="size-4" />
-                      </div>
-                      <Badge variant="secondary" className="text-[10px] bg-primary/10 text-primary">
-                        Untimed &amp; Guided
-                      </Badge>
+            {/* Study Mode Launch Card */}
+            <div className="pt-2">
+              <div className="p-4 rounded-2xl border border-border bg-card hover:border-primary/50 transition-all flex flex-col justify-between space-y-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20">
+                      <BookOpen className="size-4" />
                     </div>
-                    <h3 className="font-bold text-sm text-foreground">Study Mode</h3>
-                    <p className="text-[11px] text-muted-foreground leading-relaxed">
-                      Instant feedback, Socratic hints, and step-by-step Gemini AI explanations.
-                    </p>
+                    <Badge variant="secondary" className="text-[10px] bg-primary/10 text-primary">
+                      Untimed &amp; Guided
+                    </Badge>
                   </div>
-
-                  <Button asChild size="sm" variant="outline" className="w-full rounded-xl text-xs font-bold gap-1.5 border-primary/30 text-primary hover:bg-primary/10">
-                    <Link
-                      href={`/curriculum/${subject.slug}/quiz/${selectedLessonForMode.number}?mode=study&count=${selectedCount}`}
-                      onClick={() => setSelectedLessonForMode(null)}
-                    >
-                      <Play className="size-3.5" />
-                      <span>Start Study Mode</span>
-                    </Link>
-                  </Button>
+                  <h3 className="font-bold text-sm text-foreground">Study Mode</h3>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    Instant feedback, Socratic hints, and step-by-step Gemini AI explanations.
+                  </p>
                 </div>
 
-                {/* Exam Mode Card */}
-                <div className="p-4 rounded-2xl border border-border bg-card hover:border-primary/50 transition-all flex flex-col justify-between space-y-3">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                        <Trophy className="size-4" />
-                      </div>
-                      {effectiveIsSubscribed ? (
-                        <Badge variant="secondary" className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-                          Exam Mode (Graded)
-                        </Badge>
-                      ) : isTrialActive ? (
-                        <Badge variant="secondary" className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-                          Unlocked in Trial
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-[10px] border-amber-500/40 text-amber-600 dark:text-amber-400 bg-amber-500/10 gap-1 font-semibold">
-                          <Lock className="size-2.5" />
-                          <span>Paid Pass</span>
-                        </Badge>
-                      )}
-                    </div>
-                    <h3 className="font-bold text-sm text-foreground">Exam Mode</h3>
-                    <p className="text-[11px] text-muted-foreground leading-relaxed">
-                      Formal simulation with score recording &amp; DO 015 s. 2026 grade transmutation.
-                    </p>
-                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                      <Badge variant="outline" className="text-[10px] font-mono gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-                        <Lock className="size-2.5" />
-                        Fixed {examModeQuestionCount} Items
-                      </Badge>
-                      <Badge variant="outline" className="text-[10px] font-mono gap-1 border-border/60 text-muted-foreground">
-                        <Clock className="size-2.5" />
-                        {examModeTimeLimitMinutes > 0 ? `${examModeTimeLimitMinutes} mins` : "Untimed"}
-                      </Badge>
-                      <span className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
-                        Set by Admin
-                      </span>
-                    </div>
-                  </div>
-
-                  {effectiveIsSubscribed || isTrialActive ? (
-                    <Button asChild size="sm" className="w-full rounded-xl text-xs font-bold gap-1.5 shadow-xs cursor-pointer">
-                      <Link
-                        href={`/curriculum/${subject.slug}/quiz/${selectedLessonForMode.number}?mode=exam`}
-                        onClick={() => setSelectedLessonForMode(null)}
-                      >
-                        <Play className="size-3.5 fill-current" />
-                        <span>Start Exam Mode ({examModeQuestionCount} Items)</span>
-                      </Link>
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        setSelectedLessonForMode(null);
-                        openUpgradeModal({
-                          featureName: "Official Exam Mode & Grade Transmutation",
-                          reason: "Upgrade to an Annual or Monthly Pass to unlock official timed exam simulations with recorded DepEd DO 015 s. 2026 transmutation grades.",
-                        });
-                      }}
-                      className="w-full rounded-xl text-xs font-bold gap-1.5 shadow-xs bg-amber-500 hover:bg-amber-600 text-white cursor-pointer"
-                    >
-                      <Crown className="size-3.5" />
-                      <span>Unlock Exam Mode</span>
-                    </Button>
-                  )}
-                </div>
+                <Button asChild size="sm" className="w-full min-h-[44px] sm:min-h-10 rounded-xl text-xs font-bold gap-1.5 cursor-pointer">
+                  <Link
+                    href={`/curriculum/${subject.slug}/quiz/${selectedLessonForMode.number}?mode=study&count=${selectedCount}`}
+                    onClick={() => setSelectedLessonForMode(null)}
+                  >
+                    <Play className="size-3.5 fill-current" />
+                    <span>Start Study Mode ({selectedCount} Qs)</span>
+                  </Link>
+                </Button>
               </div>
             </div>
           </DialogContent>
         </Dialog>
-      )}
-
-      {/* Lesson Reader Modal */}
-      {selectedLessonForReading && (
-        <LessonReaderModal
-          isOpen={!!selectedLessonForReading}
-          onClose={() => setSelectedLessonForReading(null)}
-          subjectSlug={subject.slug}
-          subjectName={subject.name}
-          subjectGrade={subject.grade}
-          subjectTerm={subject.term}
-          lessonNumber={selectedLessonForReading.number}
-          lessonTitle={selectedLessonForReading.title}
-          melcCodes={selectedLessonForReading.melcCodes}
-          melcCompetencies={selectedLessonForReading.melcCompetencies}
-          onStartQuiz={() => {
-            const l = selectedLessonForReading;
-            setSelectedLessonForReading(null);
-            setSelectedLessonForMode(l);
-          }}
-        />
       )}
 
       {/* Pre-configured AI Study Prompts Help Modal & Floating Action Button */}

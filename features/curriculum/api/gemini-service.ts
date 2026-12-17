@@ -798,14 +798,9 @@ async function callGeminiStructured<T>(
   );
 }
 
-export function normalizeQuestionStem(stem: string): string {
-  return stem
-    .toLowerCase()
-    .replace(/^(kumusta|magandang araw|hello|hi|greetings)[\s!,.-]*/i, "")
-    .replace(/^(question|tanong|\d+)[\s.:-]+/i, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
+import { normalizeQuestionStem } from "../utils/question-stem";
+
+export { normalizeQuestionStem };
 
 export function buildLessonOutlinePrompt(
   subject: Subject,
@@ -1309,7 +1304,7 @@ export interface TranslatableQuizQuestion {
 
 const translationSchema = z.object({
   question: z.string().min(1),
-  explanation: z.string().min(1),
+  explanation: z.string().default(""),
 });
 
 export async function batchTranslateQuizQuestion(
@@ -1321,7 +1316,8 @@ export async function batchTranslateQuizQuestion(
     return item;
   }
 
-  const cacheKey = `${language}:${item.question}`;
+  const hasExplanation = Boolean(item.explanation && item.explanation.trim().length > 0);
+  const cacheKey = `${language}:${hasExplanation ? "full" : "qonly"}:${item.question}`;
   if (translationCache.has(cacheKey)) {
     try {
       const cached = JSON.parse(translationCache.get(cacheKey)!);
@@ -1332,6 +1328,41 @@ export async function batchTranslateQuizQuestion(
     } catch {
       // cache parse error, continue
     }
+  }
+
+  if (!hasExplanation) {
+    const prompt = `Translate ONLY the question stem into ${language}.
+CRITICAL INTEGRITY INSTRUCTION: Do NOT translate multiple-choice options.
+Preserve all mathematical formulas, numbers, variables, and LaTeX expressions ($...$ or $$...$$) exactly without translation or alteration.
+Maintain standard Philippine high school academic terminology.
+
+Question: ${item.question}`;
+    const schema = {
+      type: "OBJECT",
+      properties: {
+        question: { type: "STRING" },
+      },
+      required: ["question"],
+    };
+    const parsed = await callGeminiStructured(
+      [{ parts: [{ text: prompt }] }],
+      "You output valid JSON strictly conforming to the requested schema.",
+      schema,
+      (rawJson) =>
+        z.object({ question: z.string().min(1) }).parse(parseJsonObjectWithRecovery(rawJson)),
+      {
+        tier: options?.tier ?? "interactive",
+        fetchFn: options?.fetchFn,
+        baseDelayMs: options?.baseDelayMs,
+      }
+    );
+    const result: TranslatableQuizQuestion = {
+      question: formatMathAndUnicode(parsed.question || item.question),
+      options: item.options,
+      explanation: "",
+    };
+    translationCache.set(cacheKey, JSON.stringify(result));
+    return result;
   }
 
   const prompt = `Translate ONLY the question stem and explanation into ${language}.
@@ -1404,15 +1435,23 @@ Lesson Title: ${lessonTitle}
 ${keyConcepts.length > 0 ? `Key Focus Areas: ${keyConcepts.join(", ")}` : ""}
 ${melcBlock}
 INSTRUCTIONS:
-- Teach the exact concepts, definitions, formulas, analytical frameworks, and practical applications required by EVERY official MELC listed above.
+- Teach the exact concepts, definitions, formulas, analytical frameworks, and practical applications required by EVERY official MELC listed above in thorough, self-contained depth suitable for downloading and studying offline.
 - Do NOT copy verbatim textbook passages; synthesize clear, original, student-friendly explanations tailored to Filipino learners.
 - Structure the lesson in clean GitHub-flavored Markdown formatted with these exact sections:
 # ${lessonTitle}
 **Overview & DepEd Learning Targets**: 2-3 sentences explaining why this competency matters and referencing the target DepEd MELCs/CG codes.
-## 1. Core Concepts & Definitions: Clear breakdown with bold key terms, rules, or formulas mapped directly to the MELCs.
-## 2. Step-by-Step Worked Examples & Philippine Context: 2 concrete worked examples or real-world Philippine scenarios demonstrating how to apply the competency on quiz problems.
-## 3. Common Quiz Traps & Misconceptions: Specific mistakes students make on DepEd assessments and exactly how to avoid them.
-## 4. Pre-Quiz Review Checklist: 3-5 high-yield takeaways that prepare the student for the multiple-choice tutoring quiz.
+## 1. Learning Objectives & MELC Targets
+- Bullet list mapping each official DepEd MELC/CG code to clear student-friendly mastery goals.
+## 2. Core Concepts & Detailed Explanations
+- Complete, in-depth breakdown with bold key terms, governing laws/formulas, structured comparisons/tables, and clear conceptual reasoning.
+## 3. Philippine-Context Worked Examples
+- Provide at least 3 step-by-step worked examples grounded in realistic Philippine contexts (e.g., sari-sari store pricing, jeepney/MRT travel, barangay/school events, Philippine geography/science) showing full solution steps.
+## 4. Common Pitfalls & Study Tips
+- Specific mistakes students make on DepEd assessments and exactly how to avoid them, plus high-yield memory strategies.
+## 5. Key Takeaways
+- Concise synthesis bullets summarizing the highest-yield rules and concepts from the lesson.
+## 6. Self-Check Questions
+- 3–5 practice items with concise answer keys and brief rationales at the bottom so students can check understanding immediately.
 
 Keep the tone encouraging, clear, and academic. Use clean Unicode or standard LaTeX math notation ($...$) where applicable.`;
 }

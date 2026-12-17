@@ -8,6 +8,7 @@ import { getCurrentUser } from "@/features/auth/lib/session";
 import * as geminiService from "@/features/curriculum/api/gemini-service";
 import { getLessonMaterialAction } from "@/features/curriculum/actions/lesson-material.actions";
 import { getLessonsAction, getQuizAction } from "@/features/curriculum/actions/curriculum.actions";
+import { CURRENT_LESSON_MATERIAL_VERSION } from "@/features/curriculum/types/melcs.types";
 
 jest.mock("@/lib/prisma", () => {
   const p = {
@@ -137,7 +138,7 @@ describe("US1: Storage-First Short-Circuiting (getLessonMaterialAction)", () => 
     });
   });
 
-  it("serves aligned LessonMaterial with 0 calls to cachedLesson or Gemini even when outline cache is null", async () => {
+  it("serves aligned LessonMaterial (melcs-v2) with 0 calls to cachedLesson or Gemini even when outline cache is null", async () => {
     (prisma.lessonMaterial.findUnique as jest.Mock).mockResolvedValue({
       id: "mat_1",
       subjectSlug: "g7-q1-math",
@@ -148,7 +149,7 @@ describe("US1: Storage-First Short-Circuiting (getLessonMaterialAction)", () => 
       keyTakeaways: ["Sets"],
       melcCodes: null,
       melcCompetencies: null,
-      melcVersion: "melcs-v1",
+      melcVersion: CURRENT_LESSON_MATERIAL_VERSION,
       isAdminCurated: false,
       updatedAt: new Date(),
     });
@@ -163,6 +164,44 @@ describe("US1: Storage-First Short-Circuiting (getLessonMaterialAction)", () => 
     expect(prisma.cachedLesson.findUnique).not.toHaveBeenCalled();
     expect(geminiService.generateLessonsForSubject).not.toHaveBeenCalled();
     expect(geminiService.generateLessonContentWithGemini).not.toHaveBeenCalled();
+  });
+
+  it("auto-upgrades legacy uncurated melcs-v1 LessonMaterial to melcs-v2 on view", async () => {
+    (prisma.lessonMaterial.findUnique as jest.Mock).mockResolvedValue({
+      id: "mat_legacy",
+      subjectSlug: "g7-q1-math",
+      lessonNumber: 1,
+      lessonTitle: "Sets and Venn Diagrams",
+      content: "# Legacy v1 content",
+      summary: "Old v1 summary",
+      keyTakeaways: ["Old"],
+      melcCodes: ["M7NS-Ia-1"],
+      melcCompetencies: ["Sets"],
+      melcVersion: "melcs-v1",
+      isAdminCurated: false,
+      updatedAt: new Date(),
+    });
+    (prisma.cachedLesson.findUnique as jest.Mock).mockResolvedValue({
+      subjectSlug: "g7-q1-math",
+      melcVersion: "melcs-v1",
+      lessons: [{ number: 1, title: "Sets and Venn Diagrams", summary: "Overview", keyConcepts: ["Sets"] }],
+    });
+    (geminiService.generateLessonContentWithGemini as jest.Mock).mockResolvedValue({
+      title: "Sets and Venn Diagrams",
+      summary: "Upgraded v2 summary",
+      content: "## 1. Learning Objectives & MELC Targets\nFull module",
+      keyTakeaways: ["Upgraded takeaway"],
+    });
+    (prisma.lessonMaterial.upsert as jest.Mock).mockImplementation(({ create }) => ({
+      id: "mat_legacy",
+      ...create,
+    }));
+
+    const res = await getLessonMaterialAction("g7-q1-math", 1);
+
+    expect(res.success).toBe(true);
+    expect(res.material?.melcVersion).toBe("melcs-v2");
+    expect(geminiService.generateLessonContentWithGemini).toHaveBeenCalledTimes(1);
   });
 
   it("enforces TRIAL_EXPIRED access gate BEFORE querying LessonMaterial", async () => {
@@ -247,7 +286,7 @@ describe("US2: 100-Caller Stampede Coalescing", () => {
       content: "# Generated Content",
       summary: "Generated summary",
       keyTakeaways: ["Key 1"],
-      melcVersion: "melcs-v1",
+      melcVersion: CURRENT_LESSON_MATERIAL_VERSION,
       updatedAt: new Date(),
     });
     (geminiService.generateLessonContentWithGemini as jest.Mock).mockImplementation(async () => {

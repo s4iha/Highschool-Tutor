@@ -25,10 +25,18 @@ export function TrialCountdownWidget({ className }: TrialCountdownWidgetProps) {
     user?.subscription?.status === "ACTIVE" &&
     (user.subscription.plan === "MONTHLY" || user.subscription.plan === "ANNUAL");
 
+  const allowFreeTierAllAccess = config?.allowFreeTierAllAccess ?? true;
+  const maxTrialSubjects = config?.maxTrialSubjects ?? 3;
+  const maxFreeLessons = config?.maxFreeLessons ?? 3;
   const trialDurationDays = config?.trialDurationDays ?? 30;
   const trialStatus = React.useMemo(() => {
-    return getTrialStatus(user?.createdAt, trialDurationDays, user?.subscription);
-  }, [user?.createdAt, trialDurationDays, user?.subscription]);
+    return getTrialStatus(
+      user?.createdAt,
+      trialDurationDays,
+      user?.subscription,
+      allowFreeTierAllAccess
+    );
+  }, [user?.createdAt, trialDurationDays, user?.subscription, allowFreeTierAllAccess]);
 
   // If user has an active paid subscription, render a subtle premium status badge
   if (isPaidActive) {
@@ -55,6 +63,56 @@ export function TrialCountdownWidget({ className }: TrialCountdownWidgetProps) {
         <Badge variant="outline" className="border-primary/30 text-primary font-mono text-[10px]">
           VIP Learner
         </Badge>
+      </div>
+    );
+  }
+
+  if (!allowFreeTierAllAccess) {
+    return (
+      <div
+        className={cn(
+          "relative overflow-hidden rounded-3xl border border-primary/25 bg-gradient-to-r from-primary/10 via-primary/5 to-background p-5 shadow-xs transition-all",
+          className
+        )}
+      >
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-start gap-3.5">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary">
+              <Clock className="size-5" />
+            </div>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h4 className="text-sm font-bold text-foreground">
+                  Limited Free Tier — Active
+                </h4>
+                <Badge
+                  variant="secondary"
+                  className="bg-primary/15 text-primary text-[10px] font-semibold"
+                >
+                  Free Plan
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground max-w-xl">
+                Study Lessons 1–{maxFreeLessons} in up to {maxTrialSubjects} enrolled subjects with English & Taglish AI guidance. Upgrade anytime to unlock Lessons {maxFreeLessons + 1}+, Official Exam Mode, and all regional dialects.
+              </p>
+            </div>
+          </div>
+
+          <Button
+            onClick={() =>
+              openUpgradeModal({
+                reason: `Unlock all ${UNIQUE_SUBJECT_COUNT} subjects, Lessons ${maxFreeLessons + 1}+, Official Exam Mode, and regional dialects.`,
+              })
+            }
+            variant="outline"
+            size="sm"
+            className="shrink-0 gap-1.5 rounded-xl border-primary/30 text-xs font-semibold hover:bg-primary hover:text-primary-foreground"
+          >
+            <Crown className="size-3.5 text-amber-500" />
+            <span>Upgrade to Full Pass</span>
+            <ArrowRight className="size-3.5" />
+          </Button>
+        </div>
       </div>
     );
   }

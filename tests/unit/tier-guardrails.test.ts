@@ -141,4 +141,96 @@ describe("Tier Guardrails & Entitlement Logic", () => {
       expect(paidEntitlements.unlimitedAiTutor).toBe(true);
     });
   });
+
+  describe("Free Tier All-Access Mode Toggle & StudentTierMode (Feature 016)", () => {
+    it("should resolve subscribed mode for paid subscribers and admins regardless of allowFreeTierAllAccess", () => {
+      for (const allowFreeTierAllAccess of [true, false]) {
+        const sub = getTierEntitlements(true, { allowFreeTierAllAccess });
+        expect(sub.mode).toBe("subscribed");
+        expect(sub.isHardLocked).toBe(false);
+        expect(sub.canAccessExamMode).toBe(true);
+        expect(sub.canAccessTranslation).toBe(true);
+        expect(sub.canAccessAllLessons).toBe(true);
+
+        const admin = getTierEntitlements(false, {
+          isAdmin: true,
+          allowFreeTierAllAccess,
+        });
+        expect(admin.mode).toBe("subscribed");
+        expect(admin.isHardLocked).toBe(false);
+        expect(admin.canAccessAllSubjects).toBe(true);
+      }
+    });
+
+    it("should return persistent limited_free status with no expiration hard-lock when allowFreeTierAllAccess is false", () => {
+      const sixtyDaysAgo = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
+      const statusOld = getTrialStatus(sixtyDaysAgo, 30, null, false);
+      expect(statusOld.isTrialActive).toBe(false);
+      expect(statusOld.isExpired).toBe(false);
+      expect(statusOld.daysRemaining).toBe(0);
+      expect(statusOld.hoursRemaining).toBe(0);
+      expect(statusOld.percentRemaining).toBe(0);
+      expect(statusOld.expiresAt.getTime()).toBe(0);
+
+      const statusExpiredOverride = getTrialStatus(
+        new Date(),
+        30,
+        { status: "EXPIRED" },
+        false
+      );
+      expect(statusExpiredOverride.isTrialActive).toBe(false);
+      expect(statusExpiredOverride.isExpired).toBe(false);
+
+      const limited = getTierEntitlements(false, {
+        allowFreeTierAllAccess: false,
+        maxTrialSubjects: 3,
+        maxLessonsPerSubject: 3,
+        userCreatedAt: sixtyDaysAgo,
+        trialDurationDays: 30,
+        subscriptionOverride: { status: "EXPIRED" },
+      });
+      expect(limited.mode).toBe("limited_free");
+      expect(limited.allowFreeTierAllAccess).toBe(false);
+      expect(limited.isTrialActive).toBe(false);
+      expect(limited.isExpired).toBe(false);
+      expect(limited.isHardLocked).toBe(false);
+      expect(limited.maxTrialSubjects).toBe(3);
+      expect(limited.maxLessonsPerSubject).toBe(3);
+      expect(limited.canAccessAllLessons).toBe(false);
+      expect(limited.canAccessAllSubjects).toBe(false);
+      expect(limited.canAccessExamMode).toBe(false);
+      expect(limited.canAccessTranslation).toBe(false);
+      expect(canAccessLesson(1, false, 3, false, false)).toBe(true);
+      expect(canAccessLesson(3, false, 3, false, false)).toBe(true);
+      expect(canAccessLesson(4, false, 3, false, false)).toBe(false);
+      expect(canAccessSubject(["s1", "s2", "s3"], "s4", false, 3, false, false)).toBe(false);
+      expect(canAccessSubject(["s1", "s2", "s3"], "s2", false, 3, false, false)).toBe(true);
+    });
+
+    it("should restore full_trial or trial_expired when allowFreeTierAllAccess is toggled back to true", () => {
+      const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const activeTrial = getTierEntitlements(false, {
+        allowFreeTierAllAccess: true,
+        userCreatedAt: yesterday,
+        trialDurationDays: 30,
+      });
+      expect(activeTrial.mode).toBe("full_trial");
+      expect(activeTrial.allowFreeTierAllAccess).toBe(true);
+      expect(activeTrial.isHardLocked).toBe(false);
+      expect(activeTrial.canAccessExamMode).toBe(true);
+      expect(activeTrial.canAccessTranslation).toBe(true);
+
+      const sixtyDaysAgo = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
+      const expiredTrial = getTierEntitlements(false, {
+        allowFreeTierAllAccess: true,
+        userCreatedAt: sixtyDaysAgo,
+        trialDurationDays: 30,
+      });
+      expect(expiredTrial.mode).toBe("trial_expired");
+      expect(expiredTrial.allowFreeTierAllAccess).toBe(true);
+      expect(expiredTrial.isHardLocked).toBe(true);
+      expect(expiredTrial.canAccessExamMode).toBe(false);
+      expect(expiredTrial.canAccessTranslation).toBe(false);
+    });
+  });
 });

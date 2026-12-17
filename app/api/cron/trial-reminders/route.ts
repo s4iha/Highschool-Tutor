@@ -40,8 +40,16 @@ async function handleTrialReminders(req: NextRequest) {
     const ONE_DAY_MS = 24 * 60 * 60 * 1000;
     const config = await prisma.adminConfig.findFirst({
       orderBy: { updatedAt: "desc" },
-      select: { trialDurationDays: true },
+      select: { allowFreeTierAllAccess: true, trialDurationDays: true },
     });
+    if ((config?.allowFreeTierAllAccess ?? true) === false) {
+      return NextResponse.json({
+        success: true,
+        skippedAll: true,
+        sentCount: 0,
+        skippedCount: 0,
+      });
+    }
     const trialDurationDays = Math.max(8, config?.trialDurationDays ?? 30);
     const reminderOffsetDays = trialDurationDays - 7;
 

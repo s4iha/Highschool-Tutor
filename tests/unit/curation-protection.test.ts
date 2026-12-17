@@ -3,6 +3,10 @@ import {
   generateLessonMaterialAiAction,
   regenerateSubjectLessonsMelcsAction,
 } from "@/features/curriculum/actions/lesson-material.actions";
+import {
+  CURRENT_LESSON_MATERIAL_VERSION,
+  CURRENT_MELC_VERSION,
+} from "@/features/curriculum/types/melcs.types";
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/features/auth/lib/session";
 import { generateLessonContentWithGemini } from "@/features/curriculum/api/gemini-service";
@@ -104,19 +108,19 @@ describe("Manual Curation Protection & Bulk MELCs Refresh (US4)", () => {
 
     const forced = await generateLessonMaterialAiAction("g7-q1-math", 1, undefined, true);
     expect(forced.success).toBe(true);
-    expect(forced.material?.melcVersion).toBe("melcs-v1");
+    expect(forced.material?.melcVersion).toBe(CURRENT_LESSON_MATERIAL_VERSION);
     expect(forced.material?.isAdminCurated).toBe(false);
   });
 
-  it("skips admin-curated and already-aligned lessons during bulk subject MELCs regeneration", async () => {
+  it("skips admin-curated and already-aligned melcs-v2 lessons while upgrading uncurated melcs-v1 during bulk subject MELCs regeneration", async () => {
     (prisma.cachedLesson.findUnique as jest.Mock).mockResolvedValue({
       isAdminCurated: false,
-      melcVersion: "melcs-v1",
+      melcVersion: CURRENT_MELC_VERSION,
     });
     (prisma.lessonMaterial.findMany as jest.Mock).mockResolvedValue([
-      { lessonNumber: 1, isAdminCurated: true, melcVersion: "melcs-v1" }, // curated -> skip
-      { lessonNumber: 2, isAdminCurated: false, melcVersion: "melcs-v1" }, // already aligned -> skip
-      // lessonNumber 3 missing -> generate!
+      { lessonNumber: 1, isAdminCurated: true, melcVersion: "melcs-v1" }, // curated legacy -> skip
+      { lessonNumber: 2, isAdminCurated: false, melcVersion: CURRENT_LESSON_MATERIAL_VERSION }, // already melcs-v2 -> skip
+      // lessonNumber 3 uncurated or missing -> generate!
     ]);
     (prisma.lessonMaterial.findUnique as jest.Mock).mockResolvedValue(null);
     (generateLessonContentWithGemini as jest.Mock).mockResolvedValue({
@@ -136,5 +140,37 @@ describe("Manual Curation Protection & Bulk MELCs Refresh (US4)", () => {
     expect(res.skippedAlreadyAlignedCount).toBe(1);
     expect(res.generatedCount).toBe(1);
     expect(res.failedLessons).toEqual([]);
+  });
+
+  it("upgrades uncurated melcs-v1 LessonMaterial rows during bulk regeneration", async () => {
+    (prisma.cachedLesson.findUnique as jest.Mock).mockResolvedValue({
+      isAdminCurated: false,
+      melcVersion: CURRENT_MELC_VERSION,
+    });
+    (prisma.lessonMaterial.findMany as jest.Mock).mockResolvedValue([
+      { lessonNumber: 1, isAdminCurated: false, melcVersion: "melcs-v1" },
+      { lessonNumber: 2, isAdminCurated: false, melcVersion: CURRENT_LESSON_MATERIAL_VERSION },
+      { lessonNumber: 3, isAdminCurated: false, melcVersion: CURRENT_LESSON_MATERIAL_VERSION },
+    ]);
+    (prisma.lessonMaterial.findUnique as jest.Mock).mockResolvedValue({
+      isAdminCurated: false,
+      melcVersion: "melcs-v1",
+    });
+    (generateLessonContentWithGemini as jest.Mock).mockResolvedValue({
+      title: "Sets and Subsets",
+      summary: "Comprehensive v2 summary",
+      content: "# Sets and Subsets\n\nUpgraded v2",
+      keyTakeaways: ["Sets"],
+    });
+    (prisma.lessonMaterial.upsert as jest.Mock).mockImplementation(({ create }) => ({
+      id: "mat-1",
+      ...create,
+    }));
+
+    const res = await regenerateSubjectLessonsMelcsAction("g7-q1-math");
+    expect(res.success).toBe(true);
+    expect(res.skippedAlreadyAlignedCount).toBe(2);
+    expect(res.generatedCount).toBe(1);
+    expect(generateLessonContentWithGemini).toHaveBeenCalledTimes(1);
   });
 });

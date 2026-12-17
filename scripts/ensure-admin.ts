@@ -115,6 +115,7 @@ async function main() {
       mayaAccountName: "HIGHSCHOOL TUTOR PH",
       enableAiTutorTrial: true,
       promoDiscountPercent: 20,
+      allowFreeTierAllAccess: true,
     },
   });
 

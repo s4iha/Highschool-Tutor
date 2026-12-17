@@ -3,11 +3,13 @@ import { revalidatePath } from "next/cache";
 import { prisma, runAsAdmin } from "@/lib/prisma";
 import { QuizGlobalSettingsSchema } from "@/features/admin/schemas/adminSchemas";
 import { requireAdmin } from "@/features/auth/lib/rbac-server";
+import { isSuperAdminRole } from "@/features/auth/lib/rbac";
 
 const QUIZ_SETTINGS_DEFAULTS = {
   availableQuestionCounts: "5, 10, 15, 20",
   examModeQuestionCount: 30,
   examModeTimeLimitMinutes: 60,
+  examDistributionStrategy: "even" as const,
 };
 
 export async function GET() {
@@ -21,6 +23,7 @@ export async function GET() {
         availableQuestionCounts: true,
         examModeQuestionCount: true,
         examModeTimeLimitMinutes: true,
+        examDistributionStrategy: true,
       },
     });
 
@@ -51,11 +54,26 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
+    if (
+      parsed.data.examDistributionStrategy !== undefined &&
+      !isSuperAdminRole(auth.user?.role)
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Forbidden. Only Super Administrators can modify the exam distribution strategy.",
+        },
+        { status: 403 }
+      );
+    }
+
     // Explicitly pick only quiz configuration fields (strict RBAC isolation)
     const updateData: {
       availableQuestionCounts?: string;
       examModeQuestionCount?: number;
       examModeTimeLimitMinutes?: number;
+      examDistributionStrategy?: "even" | "melc_weighted" | "random";
     } = {};
 
     if (parsed.data.availableQuestionCounts !== undefined) {
@@ -66,6 +84,9 @@ export async function PATCH(req: NextRequest) {
     }
     if (parsed.data.examModeTimeLimitMinutes !== undefined) {
       updateData.examModeTimeLimitMinutes = parsed.data.examModeTimeLimitMinutes;
+    }
+    if (parsed.data.examDistributionStrategy !== undefined) {
+      updateData.examDistributionStrategy = parsed.data.examDistributionStrategy;
     }
 
     const updated = await runAsAdmin(async (tx) => {
@@ -84,6 +105,7 @@ export async function PATCH(req: NextRequest) {
             availableQuestionCounts: true,
             examModeQuestionCount: true,
             examModeTimeLimitMinutes: true,
+            examDistributionStrategy: true,
           },
         });
       }
@@ -97,6 +119,7 @@ export async function PATCH(req: NextRequest) {
           availableQuestionCounts: true,
           examModeQuestionCount: true,
           examModeTimeLimitMinutes: true,
+          examDistributionStrategy: true,
         },
       });
     });

@@ -224,7 +224,7 @@ export function AnnouncementModal({
 }: AnnouncementModalProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md w-full">
+      <DialogContent className="sm:max-w-md rounded-3xl p-4 sm:p-6">
         {open && (
           <AnnouncementModalForm
             key={announcement?.id || "new"}

@@ -119,7 +119,7 @@ Reads, updates, or clears the cached quiz bank for a specific subject lesson (`r
 
 ### 1.7 `GET / PATCH /api/v1/admin/quiz-config/settings`
 
-Reads or updates quiz-scoped delivery knobs (`availableQuestionCounts`, `examModeQuestionCount`, `examModeTimeLimitMinutes`) directly from the Quiz Config workspace (`requireAdmin()` — `ADMIN` and `SUPER_ADMIN`). Updates sync directly into `AdminConfig` without exposing pricing or payment controls.
+Reads or updates quiz-scoped delivery knobs (`availableQuestionCounts`, `examModeQuestionCount`, `examModeTimeLimitMinutes`, and `examDistributionStrategy`) directly from the Quiz Config workspace (`requireAdmin()` — `ADMIN` and `SUPER_ADMIN`). Standard `ADMIN` can inspect `examDistributionStrategy` on `GET` and update non-strategy fields, while `PATCH`ing `examDistributionStrategy` requires `SUPER_ADMIN` (returns `403 Forbidden` for Standard `ADMIN`). Updates sync directly into `AdminConfig` without exposing pricing or payment controls.
 
 ### 1.8 `GET / PATCH / DELETE /api/v1/admin/lesson-config`
 
@@ -160,11 +160,14 @@ Manages global default `targetLessonsPerSubject` and per-subject overrides (`Sub
 
 | Action                                         | Parameters                          | Description                                                                                             |
 | ---------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `createQuizSessionAction(input)`               | `CreateQuizSessionInput`            | Study mode honors allowed counts; Exam Mode strictly enforces `examModeQuestionCount` & `expiresAt`.    |
-| `getQuizSessionAction(sessionId)`              | `sessionId: string`                 | Strips answers in Exam Mode until completion; returns `serverNow` & auto-finalizes expired sessions.    |
-| `submitQuizSessionAction(sessionId, answers)`  | `sessionId, Record<number, string>` | Idempotent grading with 30s grace period (`EXAM_DEADLINE_GRACE_MS`), `QuizAttempt` write & answer check. |
+| `createQuizSessionAction(input)`               | `CreateQuizSessionInput`            | Per-lesson Study Mode only (`mode === "exam"` rejected; replaced by quarter/semester exams).            |
+| `createTermExamSessionAction(rawInput)`        | `{ subjectSlug }`                   | Creates quarter/semester Exam Mode session (`/curriculum/[slug]/exam`), generating missing pools with bounded concurrency (`3`), enforcing `AdminConfig` count/time/distribution strategy. |
+| `getQuizSessionAction(sessionId)`              | `sessionId: string`                 | Hides legacy `(mode="exam", scope="lesson")` sessions; strips answers/explanations/source lessons until completion; auto-finalizes expired timed exams. |
+| `submitQuizSessionAction(sessionId, answers)`  | `sessionId, Record<number, string>` | Idempotent grading with 30s grace period (`EXAM_DEADLINE_GRACE_MS`), `QuizAttempt` write for Study Mode only, returning full unstripped questions for `ExamReview`. |
 | `saveQuizProgressAction(rawInput)`             | `SaveQuizProgressInput`             | Auto-saves active question index and draft answers on non-expired sessions.                             |
-| `getActiveQuizSessionAction(subjectSlug?)`     | `subjectSlug?: string`              | Resumes newest uncompleted session for the student.                                                     |
+| `getActiveQuizSessionAction(subjectSlug?)`     | `subjectSlug?: string`              | Resumes newest uncompleted Study or Term Exam session (excluding legacy per-lesson exams).              |
+| `getSubjectExamHistoryAction(subjectSlug)`     | `subjectSlug: string`               | Returns completed term exam attempts plus Best Score & Latest Score with DepEd DO 015 s. 2026 grades.   |
+| `getUserExamHistoryAction(limit?)`             | `limit?: number`                    | Returns recent completed term exam attempts across all subjects for the Student Dashboard.              |
 | `discardQuizSessionAction(sessionId)`          | `sessionId: string`                 | Deletes an in-progress session owned by the current student.                                            |
 
 ---
@@ -266,4 +269,31 @@ Public cryptographic webhook receiver verifying HMAC-SHA256 signatures with 300-
     "transactionId": "tx_..."
   }
   ```
+
+### 4.5 `POST /api/v1/curriculum/quiz-sessions/[sessionId]/progress`
+
+Unload-safe keepalive / `navigator.sendBeacon` endpoint that persists in-progress Quiz/Exam state synchronously on `pagehide` or `visibilitychange` (`hidden`) to prevent lost answers if a student closes or reloads their browser tab before the 300ms Server Action debounce finishes.
+
+- **Access**: Authenticated Student (`QuizSession.userId === sessionUser.id`)
+- **Content-Type**: Supports both `application/json` and `text/plain` (`sendBeacon`) raw text bodies
+- **Request Body (`quizSessionProgressBodySchema`)**:
+  ```json
+  {
+    "activeQuestionIndex": 4,
+    "userAnswers": {
+      "0": "A",
+      "1": "C"
+    }
+  }
+  ```
+- **Behavior**:
+  - Validates ownership (`401` unauthenticated, `404` unknown session, `403` wrong user, `400` invalid JSON/Zod payload).
+  - If `completedAt !== null`, returns `200 { "success": true, "ignored": true, "reason": "already_completed" }` without mutating completed answers or score.
+  - Otherwise clamps `activeQuestionIndex` to `[0, Math.max(0, questionCount - 1)]`, filters `userAnswers` keys to valid indices `[0, questionCount - 1]`, updates `QuizSession`, and returns `200 { "success": true }`.
+
+### 4.6 Free Tier All-Access Mode Config & Cron Sync (`allowFreeTierAllAccess`)
+
+- **`GET /api/v1/config`** (`features/settings/lib/public-config.server.ts`): Exposes `allowFreeTierAllAccess` (`boolean`, defaulting to `true`) alongside `trialDurationDays`, `maxTrialSubjects`, `maxFreeLessons`, and `examDistributionStrategy` with `force-dynamic`.
+- **`GET / PATCH /api/v1/admin/settings`** (`requireSuperAdmin` only — standard `ADMIN` receives `403`): Persists `allowFreeTierAllAccess: z.boolean().optional()` via `AdminConfigUpdateSchema` and revalidates `/`, `/tracks`, `/subjects`, and `/terms`. `QuizGlobalSettingsSchema` (`PATCH /api/v1/admin/quiz-config/settings`) strictly excludes and strips `allowFreeTierAllAccess`.
+- **`POST|GET /api/cron/trial-reminders`** (`app/api/cron/trial-reminders/route.ts`): Selects `allowFreeTierAllAccess` and immediately returns `200 { "success": true, "skippedAll": true, "sentCount": 0, "skippedCount": 0 }` when `allowFreeTierAllAccess === false` so zero trial-expiry reminders are sent during Limited Free Tier mode.
 

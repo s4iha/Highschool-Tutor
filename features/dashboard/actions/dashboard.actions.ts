@@ -92,9 +92,9 @@ export async function getDashboardDataAction(): Promise<{
       orderBy: { createdAt: "desc" },
     });
 
-    // 2. Fetch User's Quiz Attempts
+    // 2. Fetch User's Quiz Attempts (excluding legacy per-lesson exam attempts)
     const attempts = await prisma.quizAttempt.findMany({
-      where: { userId },
+      where: { userId, mode: { not: "exam" } },
       orderBy: { createdAt: "desc" },
     });
 

@@ -46,7 +46,11 @@ export async function GET(req: NextRequest) {
           },
           trialSubjects: true,
           _count: {
-            select: { quizAttempts: true },
+            select: {
+              quizAttempts: {
+                where: { mode: { not: "exam" } },
+              },
+            },
           },
         },
         orderBy: { createdAt: "desc" },
@@ -70,6 +74,26 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    const userIds = users.map((u) => u.id);
+    const termExamCounts =
+      userIds.length > 0 && prisma.quizSession?.groupBy
+        ? await prisma.quizSession.groupBy({
+            by: ["userId"],
+            where: {
+              userId: { in: userIds },
+              scope: "term",
+              mode: "exam",
+              completedAt: { not: null },
+            },
+            _count: { _all: true },
+          })
+        : [];
+    const termExamCountByUser = new Map<string, number>(
+      termExamCounts
+        .filter((row): row is { userId: string; _count: { _all: number } } => Boolean(row.userId))
+        .map((row) => [row.userId, row._count._all])
+    );
+
     const students = users.map((u) => {
       const latestSub = u.subscriptions[0];
       return {
@@ -82,7 +106,8 @@ export async function GET(req: NextRequest) {
         subscriptionStatus: latestSub?.status || "TRIAL",
         plan: latestSub?.plan || "NONE",
         trialSubjectsCount: u.trialSubjects.length,
-        quizAttemptsCount: u._count.quizAttempts,
+        quizAttemptsCount:
+          u._count.quizAttempts + (termExamCountByUser.get(u.id) ?? 0),
         joinedAt: u.createdAt.toISOString(),
       };
     });

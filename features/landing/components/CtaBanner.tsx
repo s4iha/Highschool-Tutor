@@ -16,6 +16,9 @@ export function CtaBanner({ initialConfig }: CtaBannerProps) {
   const { data: publicConfig } = usePublicConfigQuery(initialConfig);
   const trialDays = publicConfig?.trialDurationDays ?? 30;
   const targetLessons = publicConfig?.targetLessonsPerSubject ?? 8;
+  const allowFreeTierAllAccess = publicConfig?.allowFreeTierAllAccess ?? true;
+  const maxFreeLessons = publicConfig?.maxFreeLessons ?? 3;
+  const maxTrialSubjects = publicConfig?.maxTrialSubjects ?? 3;
 
   return (
     <section className="py-12 sm:py-16 lg:py-20 bg-background transition-colors duration-200">
@@ -49,7 +52,9 @@ export function CtaBanner({ initialConfig }: CtaBannerProps) {
                   Join Filipino learners mastering {UNIQUE_SUBJECT_COUNT} DepEd subjects with 100% MELCs-tailored quizzes, {targetLessons} structured lessons per course, and 24/7 Socratic AI guidance.
                 </p>
                 <p className="text-xs text-white/80 font-medium">
-                  ₱0 upfront • No credit card required • Cancel anytime
+                  {allowFreeTierAllAccess
+                    ? "₱0 upfront • No credit card required • Cancel anytime"
+                    : `Free for up to ${maxTrialSubjects} subjects (Lessons 1–${maxFreeLessons}) • Upgrade anytime`}
                 </p>
               </div>
             </div>
@@ -62,7 +67,11 @@ export function CtaBanner({ initialConfig }: CtaBannerProps) {
                 className="w-full sm:w-auto bg-white hover:bg-emerald-50 text-emerald-800 hover:text-emerald-950 font-bold rounded-xl shadow-lg transition-all duration-200"
               >
                 <Link href="/login" className="gap-2">
-                  <span>Start {trialDays}-Day Free Trial</span>
+                  <span>
+                    {allowFreeTierAllAccess
+                      ? `Start ${trialDays}-Day Free Trial`
+                      : "Start Free Account"}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </Button>

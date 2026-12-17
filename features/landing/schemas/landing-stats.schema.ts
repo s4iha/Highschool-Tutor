@@ -21,6 +21,7 @@ export const LiveEngagementMetricsSchema = z.object({
 export const LandingStatsDataSchema = CatalogBaselineStatsSchema.extend({
   liveStudents: z.number().int().nonnegative().optional(),
   liveQuizzesTaken: z.number().int().nonnegative().optional(),
+  allowFreeTierAllAccess: z.boolean().optional(),
 });
 
 export const LandingStatsResponseSchema = z.object({

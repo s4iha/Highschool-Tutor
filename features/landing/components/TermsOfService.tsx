@@ -20,6 +20,9 @@ export function TermsOfService() {
   const [activeSection, setActiveSection] = useState("acceptance");
   const { data: publicConfig } = usePublicConfigQuery();
   const trialDays = publicConfig?.trialDurationDays ?? 30;
+  const allowFreeTierAllAccess = publicConfig?.allowFreeTierAllAccess ?? true;
+  const maxTrialSubjects = publicConfig?.maxTrialSubjects ?? 3;
+  const maxFreeLessons = publicConfig?.maxFreeLessons ?? 3;
 
   const sections = [
     { id: "acceptance", title: "1. Acceptance & Educational Scope", icon: BookOpen },
@@ -224,8 +227,12 @@ export function TermsOfService() {
                 </div>
                 <div className="space-y-3 text-xs sm:text-sm text-muted-foreground leading-relaxed">
                   <ul className="list-disc list-inside space-y-1.5 pl-2">
-                    <li><strong>{trialDays}-Day Free Trial:</strong> New student accounts receive an all-access {trialDays}-day trial with unrestricted access to all {UNIQUE_SUBJECT_COUNT} DepEd Junior &amp; Senior High subjects, MELCs-aligned lesson modules, practice quizzes, and Socratic AI guidance.</li>
-                    <li><strong>Premium Tier:</strong> Upgrading to a Monthly or Annual pass maintains unlimited access to all subjects, lesson summaries, verified quizzes, and DepEd Written-Work readiness evaluations following the trial period.</li>
+                    {allowFreeTierAllAccess ? (
+                      <li><strong>{trialDays}-Day Free Trial:</strong> New student accounts receive an all-access {trialDays}-day trial with unrestricted access to all {UNIQUE_SUBJECT_COUNT} DepEd Junior &amp; Senior High subjects, MELCs-aligned lesson modules, practice quizzes, and Socratic AI guidance.</li>
+                    ) : (
+                      <li><strong>Limited Free Plan:</strong> Student accounts receive non-expiring access to Lessons 1–{maxFreeLessons} across up to {maxTrialSubjects} enrolled subjects with English &amp; Taglish Socratic AI assistance. Official Exam Mode, Lessons {maxFreeLessons + 1}+, and regional dialects require a paid subscription.</li>
+                    )}
+                    <li><strong>Premium Tier:</strong> Upgrading to a Monthly or Annual pass unlocks unlimited access to all subjects, all lesson modules, Official Exam Mode, regional dialects, and DepEd Written-Work readiness evaluations.</li>
                     <li><strong>Subscription Billing:</strong> Premium subscriptions are billed on a recurring or one-time basis as specified at checkout. Subscriptions may be cancelled at any time through your dashboard settings.</li>
                   </ul>
                 </div>

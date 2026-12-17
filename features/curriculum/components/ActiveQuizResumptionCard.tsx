@@ -44,6 +44,7 @@ export function ActiveQuizResumptionCard({
       return res;
     },
     onSuccess: () => {
+      queryClient.setQueriesData({ queryKey: ["active-quiz-session"] }, null);
       queryClient.invalidateQueries({ queryKey: ["active-quiz-session"] });
       toast.info("In-progress quiz session discarded.");
       setIsConfirmingDiscard(false);
@@ -62,7 +63,10 @@ export function ActiveQuizResumptionCard({
     Math.round((data.answeredCount / Math.max(1, data.questionCount)) * 100)
   );
 
-  const resumeHref = `/curriculum/${data.subjectSlug}/quiz/${data.lessonNumber}?sessionId=${data.id}&mode=${data.mode}`;
+  const isTermExam = data.scope === "term" || data.lessonNumber === null;
+  const resumeHref = isTermExam
+    ? `/curriculum/${data.subjectSlug}/exam?sessionId=${data.id}`
+    : `/curriculum/${data.subjectSlug}/quiz/${data.lessonNumber}?sessionId=${data.id}&mode=study`;
 
   return (
     <Card className={`border-amber-500/40 bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-background shadow-sm rounded-2xl overflow-hidden ${className}`}>
@@ -74,7 +78,7 @@ export function ActiveQuizResumptionCard({
                 variant="outline"
                 className="text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
               >
-                In-Progress Quiz
+                {isTermExam ? "In-Progress Exam" : "In-Progress Quiz"}
               </Badge>
               <Badge variant="secondary" className="text-[10px] font-medium">
                 {data.mode === "exam" ? "Exam Mode" : "Study Mode"}

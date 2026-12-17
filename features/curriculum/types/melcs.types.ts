@@ -1,4 +1,5 @@
 export const CURRENT_MELC_VERSION = "melcs-v1" as const;
+export const CURRENT_LESSON_MATERIAL_VERSION = "melcs-v2" as const;
 
 export type MelcSourceKind =
   | "deped-melcs-file"

@@ -43,8 +43,10 @@ export type QuizQuestion = {
     C: string;
     D: string;
   };
-  answer: "A" | "B" | "C" | "D";
+  answer: "A" | "B" | "C" | "D" | "";
   explanation: string;
+  sourceLessonNumber?: number;
+  sourceLessonTitle?: string;
 };
 
 export type LessonProgressStatus =

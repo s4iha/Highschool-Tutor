@@ -44,8 +44,14 @@ describe("Strict DepEd MELCs Prompt Grounding & Batch Quiz Generation (US2)", ()
 
     expect(prompt).toContain("DepEd Most Essential Learning Competencies");
     expect(prompt).toContain(bundle!.melcCompetencies[0]);
-    expect(prompt).toContain("Common Quiz Traps & Misconceptions");
-    expect(prompt).toContain("Pre-Quiz Review Checklist");
+    expect(prompt).toContain("## 1. Learning Objectives & MELC Targets");
+    expect(prompt).toContain("## 2. Core Concepts & Detailed Explanations");
+    expect(prompt).toContain("## 3. Philippine-Context Worked Examples");
+    expect(prompt).toContain("3 step-by-step worked examples");
+    expect(prompt).toContain("## 4. Common Pitfalls & Study Tips");
+    expect(prompt).toContain("## 5. Key Takeaways");
+    expect(prompt).toContain("## 6. Self-Check Questions");
+    expect(prompt).toContain("3–5 practice items");
   });
 
   it("injects MELCs, CG codes, and anti-duplication exclusion stems into Quiz Maker prompt", () => {

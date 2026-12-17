@@ -10,7 +10,10 @@ import {
   generateLessonContentWithGemini,
   generateQuizForLesson,
 } from "../features/curriculum/api/gemini-service";
-import { CURRENT_MELC_VERSION } from "../features/curriculum/types/melcs.types";
+import {
+  CURRENT_MELC_VERSION,
+  CURRENT_LESSON_MATERIAL_VERSION,
+} from "../features/curriculum/types/melcs.types";
 import type { Lesson, Subject } from "../features/curriculum/types/curriculum.types";
 
 interface CliOptions {
@@ -173,7 +176,7 @@ async function processSubject(
       !opts.forceAi &&
       existing &&
       !existing.isAdminCurated &&
-      existing.melcVersion === CURRENT_MELC_VERSION
+      existing.melcVersion === CURRENT_LESSON_MATERIAL_VERSION
     ) {
       stats.lessonsSkippedAligned++;
       continue;
@@ -214,7 +217,7 @@ async function processSubject(
           keyTakeaways: generated.keyTakeaways,
           melcCodes: bundle.melcCodes,
           melcCompetencies: bundle.melcCompetencies,
-          melcVersion: CURRENT_MELC_VERSION,
+          melcVersion: CURRENT_LESSON_MATERIAL_VERSION,
           isAdminCurated: false,
         },
         create: {
@@ -226,7 +229,7 @@ async function processSubject(
           keyTakeaways: generated.keyTakeaways,
           melcCodes: bundle.melcCodes,
           melcCompetencies: bundle.melcCompetencies,
-          melcVersion: CURRENT_MELC_VERSION,
+          melcVersion: CURRENT_LESSON_MATERIAL_VERSION,
           isAdminCurated: false,
         },
       });

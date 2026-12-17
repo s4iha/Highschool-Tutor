@@ -7,16 +7,34 @@ export async function GET() {
   if (auth.response) return auth.response;
 
   try {
-    const [totalStudents, activeSubscriptions, totalPayments, quizAttempts] =
-      await Promise.all([
-        prisma.user.count(),
-        prisma.subscription.count({ where: { status: "ACTIVE" } }),
-        prisma.payment.aggregate({
-          where: { status: "VERIFIED" },
-          _sum: { amountPhp: true },
-        }),
-        prisma.quizAttempt.count(),
-      ]);
+    const [
+      totalStudents,
+      activeSubscriptions,
+      totalPayments,
+      studyAttempts,
+      termExams,
+    ] = await Promise.all([
+      prisma.user.count(),
+      prisma.subscription.count({ where: { status: "ACTIVE" } }),
+      prisma.payment.aggregate({
+        where: { status: "VERIFIED" },
+        _sum: { amountPhp: true },
+      }),
+      prisma.quizAttempt.count({
+        where: { mode: { not: "exam" } },
+      }),
+      prisma.quizSession?.count
+        ? prisma.quizSession.count({
+            where: {
+              scope: "term",
+              mode: "exam",
+              completedAt: { not: null },
+            },
+          })
+        : Promise.resolve(0),
+    ]);
+
+    const quizAttempts = studyAttempts + termExams;
 
     const pendingPaymentsCount = await prisma.payment.count({
       where: { status: "PENDING" },

@@ -124,7 +124,7 @@ export function Navbar() {
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label="Toggle navigation menu"
-            className="inline-flex lg:hidden items-center justify-center size-9 rounded-xl border border-border text-foreground hover:bg-muted transition-colors"
+            className="inline-flex lg:hidden items-center justify-center size-11 rounded-xl border border-border text-foreground hover:bg-muted transition-colors"
           >
             {mobileMenuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>

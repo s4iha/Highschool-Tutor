@@ -283,20 +283,28 @@ export function AdminQuizConfigPage() {
   const isSuperAdmin = isSuperAdminRole(user?.role);
   const examItems = quizSettings?.examModeQuestionCount ?? publicConfig?.examModeQuestionCount ?? 30;
   const examMinutes = quizSettings?.examModeTimeLimitMinutes ?? publicConfig?.examModeTimeLimitMinutes ?? 60;
+  const examStrategy =
+    quizSettings?.examDistributionStrategy ??
+    publicConfig?.examDistributionStrategy ??
+    "even";
   const studyCounts = quizSettings?.availableQuestionCounts ?? publicConfig?.availableQuestionCounts ?? "5, 10, 15, 20";
 
   const [countsInput, setCountsInput] = React.useState(studyCounts);
   const [examCountInput, setExamCountInput] = React.useState(String(examItems));
   const [examMinutesInput, setExamMinutesInput] = React.useState(String(examMinutes));
+  const [examStrategyInput, setExamStrategyInput] = React.useState<
+    "even" | "melc_weighted" | "random"
+  >(examStrategy);
   const [prevQuizSync, setPrevQuizSync] = React.useState(
-    `${studyCounts}|${examItems}|${examMinutes}`
+    `${studyCounts}|${examItems}|${examMinutes}|${examStrategy}`
   );
-  const currentQuizSync = `${studyCounts}|${examItems}|${examMinutes}`;
+  const currentQuizSync = `${studyCounts}|${examItems}|${examMinutes}|${examStrategy}`;
   if (currentQuizSync !== prevQuizSync) {
     setPrevQuizSync(currentQuizSync);
     setCountsInput(studyCounts);
     setExamCountInput(String(examItems));
     setExamMinutesInput(String(examMinutes));
+    setExamStrategyInput(examStrategy);
   }
 
   const handleSaveQuizPolicy = (e: React.FormEvent) => {
@@ -307,6 +315,7 @@ export function AdminQuizConfigPage() {
       availableQuestionCounts: countsInput.trim(),
       examModeQuestionCount: Number.isFinite(parsedCount) ? parsedCount : examItems,
       examModeTimeLimitMinutes: Number.isFinite(parsedMinutes) ? parsedMinutes : examMinutes,
+      ...(isSuperAdmin ? { examDistributionStrategy: examStrategyInput } : {}),
     });
   };
 
@@ -470,7 +479,40 @@ export function AdminQuizConfigPage() {
               className="h-8 text-xs rounded-xl bg-background"
             />
           </div>
-          <div className="flex items-end gap-2">
+          <div className="space-y-1 sm:col-span-2">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="quiz-exam-strategy"
+                className="text-[11px] font-semibold text-foreground"
+              >
+                Exam Distribution Strategy
+              </label>
+              {!isSuperAdmin && (
+                <Badge
+                  variant="outline"
+                  className="text-[9px] font-bold uppercase tracking-wider border-amber-500/40 text-amber-700 dark:text-amber-300 bg-amber-500/10"
+                >
+                  Super Admin Only
+                </Badge>
+              )}
+            </div>
+            <select
+              id="quiz-exam-strategy"
+              disabled={!isSuperAdmin}
+              value={examStrategyInput}
+              onChange={(e) =>
+                setExamStrategyInput(
+                  e.target.value as "even" | "melc_weighted" | "random"
+                )
+              }
+              className="flex h-8 w-full rounded-xl border border-input bg-background px-2.5 text-xs shadow-xs disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <option value="even">Even (Default)</option>
+              <option value="melc_weighted">MELC-Weighted</option>
+              <option value="random">Random</option>
+            </select>
+          </div>
+          <div className="flex items-end gap-2 sm:col-span-2">
             <div className="space-y-1 flex-1">
               <label htmlFor="quiz-exam-time" className="text-[11px] font-semibold text-foreground">
                 Time (mins, 0=untimed)

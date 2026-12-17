@@ -167,7 +167,7 @@ Stores rich Markdown study guides and teacher/admin-curated instructional conten
 - `keyTakeaways` (JSON?: array of concise bullet strings)
 - `melcCodes` (JSON?: array of official DepEd MELC CG codes)
 - `melcCompetencies` (JSON?: array of official DepEd MELC competency statements)
-- `melcVersion` (String?, nullable — `"melcs-v1"`)
+- `melcVersion` (String?, nullable — `"melcs-v2"` (`CURRENT_LESSON_MATERIAL_VERSION`) for comprehensive 6-section lesson guides; `CachedLesson` and `CachedQuiz` remain on `"melcs-v1"` (`CURRENT_MELC_VERSION`))
 - `isAdminCurated` (Boolean, default `false` — set `true` when saved manually in Admin Portal)
 - `createdAt` (DateTime, default `now()`)
 - `updatedAt` (DateTime, `@updatedAt`)
@@ -193,19 +193,21 @@ Persistent learner drill attempt and score records.
 
 ### 4.5 `QuizSession` (`quiz_sessions`)
 
-Persists interactive Study Mode and Exam Mode quiz sessions with server-enforced question counts and optional exam deadlines.
+Persists interactive Study Mode and Quarter/Semester Exam Mode quiz sessions with server-enforced question counts, distribution strategy snapshots, and optional exam deadlines.
 
 - `id` (String, CUID, Primary Key)
 - `userId` (String?, nullable, FK -> `User.id`)
 - `subjectSlug` (String)
-- `lessonNumber` (Int)
-- `lessonTitle` (String, default `""`)
+- `scope` (String, `"lesson"` | `"term"`, default `"lesson"`)
+- `lessonNumber` (Int?, nullable — `1..30` for `"lesson"` scope, `null` for `"term"` scope)
+- `lessonTitle` (String, default `""` — `"Quarterly Exam"` / `"Semester Exam"` for `"term"` scope)
 - `mode` (String, `"study"` | `"exam"`, default `"study"`)
+- `distributionStrategy` (String?, nullable — `"even"` | `"melc_weighted"` | `"random"` snapshotted on `"term"` exam creation)
 - `questionCount` (Int, default `10`)
 - `timeLimitMinutes` (Int?, nullable — snapshotted from `AdminConfig.examModeTimeLimitMinutes` on Exam Mode creation; `0` or `null` = untimed)
 - `expiresAt` (DateTime?, nullable — server-computed deadline `now() + timeLimitMinutes * 60_000`)
 - `activeQuestionIndex` (Int, default `0`)
-- `questions` (JSON: sampled questions snapshot)
+- `questions` (JSON: sampled questions snapshot, including `sourceLessonNumber` and `sourceLessonTitle` for `"term"` scope)
 - `userAnswers` (JSON?: saved student answer map)
 - `score` (Int?)
 - `total` (Int?)
@@ -213,7 +215,10 @@ Persists interactive Study Mode and Exam Mode quiz sessions with server-enforced
 - `createdAt` (DateTime, default `now()`)
 - `@@index([userId, createdAt])`
 - `@@index([userId, completedAt, createdAt])`
+- `@@index([userId, subjectSlug, scope, completedAt])`
 - `@@index([subjectSlug, lessonNumber])`
+
+*Tracked Migration*: `prisma/migrations/20261216065716_add_term_exam_scope_and_distribution_strategy/migration.sql` adds `QuizSession.scope`, nullable `QuizSession.lessonNumber`, `QuizSession.distributionStrategy`, composite index `quiz_sessions_userId_subjectSlug_scope_completedAt_idx`, and `AdminConfig.examDistributionStrategy`.
 
 ### 4.6 `AdminConfig` (`admin_config`)
 
@@ -229,7 +234,11 @@ Stores global SaaS pricing, trial guardrails, and Super Admin Exam Mode configur
 - `availableQuestionCounts` (String, default `"5, 10, 15, 20"`)
 - `examModeQuestionCount` (Int, default `30` — bounds `10..100`)
 - `examModeTimeLimitMinutes` (Int, default `60` — bounds `0..240`, `0` = untimed)
+- `examDistributionStrategy` (String, default `"even"` — `"even"` | `"melc_weighted"` | `"random"`, Super Admin editable)
 - `gcashReceiverNumber`, `gcashAccountName`, `mayaReceiverNumber`, `mayaAccountName` (String)
 - `enableAiTutorTrial` (Boolean, default `true`)
 - `promoDiscountPercent` (Int, default `20`)
+- `allowFreeTierAllAccess` (Boolean, default `true` — master toggle between time-limited Full-Access Trial and persistent Limited Free Tier)
 - `updatedAt` (DateTime, `@updatedAt`)
+
+*Tracked Migration*: `prisma/migrations/20261217110500_add_allow_free_tier_all_access/migration.sql` adds `AdminConfig.allowFreeTierAllAccess BOOLEAN NOT NULL DEFAULT true`.

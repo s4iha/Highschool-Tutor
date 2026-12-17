@@ -38,6 +38,7 @@ import { Badge } from "@/shared/components/ui/badge";
 import { Input } from "@/shared/components/ui/input";
 import { cn } from "@/lib/utils";
 import { getUserQuizAttemptsAction } from "@/features/curriculum/actions/curriculum.actions";
+import { useUserExamHistoryQuery } from "@/features/curriculum/hooks/useExamHistory";
 import { getTrialStatus } from "@/features/curriculum/utils/tier-guardrails";
 import { usePublicConfigQuery } from "@/features/settings";
 import { useAiPromptsModalStore } from "@/shared/hooks/useAiPromptsModalStore";
@@ -59,10 +60,17 @@ export default function StudentDashboardView({
   const setActiveTab = store.setActiveTab;
   const { openUpgradeModal } = useUpgradeModalStore();
   const { data: config } = usePublicConfigQuery();
+  const allowFreeTierAllAccess = config?.allowFreeTierAllAccess ?? true;
+  const maxTrialSubjects = config?.maxTrialSubjects ?? 3;
   const trialDurationDays = config?.trialDurationDays ?? 30;
   const trialStatus = React.useMemo(() => {
-    return getTrialStatus(user?.createdAt, trialDurationDays, user?.subscription);
-  }, [user?.createdAt, trialDurationDays, user?.subscription]);
+    return getTrialStatus(
+      user?.createdAt,
+      trialDurationDays,
+      user?.subscription,
+      allowFreeTierAllAccess
+    );
+  }, [user?.createdAt, trialDurationDays, user?.subscription, allowFreeTierAllAccess]);
 
   const hasFullAccess =
     isAdminRole(user?.role) ||
@@ -80,7 +88,7 @@ export default function StudentDashboardView({
   );
   const effectiveViewMode = isMounted ? subjectsViewMode : "grid";
 
-  // Query real user quiz attempts from PostgreSQL
+  // Query real user quiz attempts (Study Mode drills) from PostgreSQL
   const { data: userAttemptsData } = useQuery({
     queryKey: ["user-quiz-attempts", user?.id],
     queryFn: async () => {
@@ -89,6 +97,9 @@ export default function StudentDashboardView({
     },
     enabled: !!user?.id,
   });
+
+  // Query completed quarter/semester term exams from PostgreSQL
+  const { data: userExamHistory = [] } = useUserExamHistoryQuery(10, !!user?.id);
 
   // Dynamic Student Profile Data from database
   const studentName =
@@ -212,10 +223,16 @@ export default function StudentDashboardView({
                 <BookOpen className="w-4 h-4 text-primary" />
               </div>
               <span className="text-2xl font-black text-foreground">
-                {metrics?.enrolledCount ?? 0}
+                {!hasFullAccess && !allowFreeTierAllAccess
+                  ? `${metrics?.enrolledCount ?? 0} / ${maxTrialSubjects} Free Subjects`
+                  : (metrics?.enrolledCount ?? 0)}
               </span>
               <p className="text-[11px] text-muted-foreground">
-                {(metrics?.enrolledCount ?? 0) > 0 ? "DepEd Trial Subjects" : "No subjects added yet"}
+                {!hasFullAccess && !allowFreeTierAllAccess
+                  ? "Limited Free Plan capacity"
+                  : (metrics?.enrolledCount ?? 0) > 0
+                    ? "DepEd Trial Subjects"
+                    : "No subjects added yet"}
               </p>
             </div>
 
@@ -467,6 +484,60 @@ export default function StudentDashboardView({
               </Button>
             </div>
           </div>
+
+          {/* Quarter / Semester Exam History Card */}
+          {userExamHistory.length > 0 && (
+            <div className="p-6 rounded-3xl bg-card border border-border shadow-xs space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="text-sm font-bold text-foreground">
+                    Quarterly &amp; Semester Exam History
+                  </h4>
+                  <p className="text-[11px] text-muted-foreground">
+                    Reopen any completed exam to review your answers and explanations.
+                  </p>
+                </div>
+                <Badge variant="secondary" className="text-[10px] font-bold">
+                  {userExamHistory.length} Completed
+                </Badge>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {userExamHistory.slice(0, 6).map((exam) => (
+                  <div
+                    key={exam.sessionId}
+                    className="p-4 rounded-2xl bg-muted/40 border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <Badge variant="outline" className="text-[10px] font-mono">
+                          {exam.subjectCode}
+                        </Badge>
+                        <span className="text-[11px] font-semibold text-muted-foreground">
+                          {exam.scopeLabel}
+                        </span>
+                      </div>
+                      <h5 className="text-xs font-bold text-foreground truncate">
+                        {exam.subjectName}
+                      </h5>
+                      <p className="text-[11px] text-muted-foreground">
+                        {exam.score}/{exam.total} • {exam.transmutedGrade}% ({exam.remarks})
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      asChild
+                      className="w-full sm:w-auto min-h-11 sm:min-h-8 rounded-xl text-xs font-bold shrink-0"
+                    >
+                      <Link href={`/curriculum/${exam.subjectSlug}/exam?sessionId=${exam.sessionId}`}>
+                        Review Answers
+                      </Link>
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

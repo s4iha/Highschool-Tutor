@@ -5,7 +5,15 @@ import {
   recordAttemptInputSchema,
   batchTranslateQuizInputSchema,
   askTutorInputSchema,
+  examDistributionStrategySchema,
+  examScopeSchema,
+  createTermExamSessionInputSchema,
+  quizSessionProgressBodySchema,
 } from "@/features/curriculum/schemas/curriculum.schema";
+import {
+  CURRENT_MELC_VERSION,
+  CURRENT_LESSON_MATERIAL_VERSION,
+} from "@/features/curriculum/types/melcs.types";
 
 describe("Curriculum Zod Schemas Validation", () => {
   it("should validate a valid Subject schema object", () => {
@@ -190,6 +198,96 @@ describe("Curriculum Zod Schemas Validation", () => {
 
       const result = askTutorInputSchema.safeParse(invalidPayload);
       expect(result.success).toBe(false);
+    });
+  });
+
+  describe("Term Exam & Distribution Strategy Schemas", () => {
+    it("should accept valid examDistributionStrategy values", () => {
+      expect(examDistributionStrategySchema.safeParse("even").success).toBe(true);
+      expect(examDistributionStrategySchema.safeParse("melc_weighted").success).toBe(true);
+      expect(examDistributionStrategySchema.safeParse("random").success).toBe(true);
+      expect(examDistributionStrategySchema.safeParse("custom").success).toBe(false);
+    });
+
+    it("should accept valid examScope values", () => {
+      expect(examScopeSchema.safeParse("lesson").success).toBe(true);
+      expect(examScopeSchema.safeParse("term").success).toBe(true);
+      expect(examScopeSchema.safeParse("quarter").success).toBe(false);
+    });
+
+    it("should validate createTermExamSessionInputSchema with non-empty subjectSlug", () => {
+      expect(createTermExamSessionInputSchema.safeParse({ subjectSlug: "g8-q2-sci" }).success).toBe(true);
+      expect(createTermExamSessionInputSchema.safeParse({ subjectSlug: "" }).success).toBe(false);
+    });
+
+    it("should allow empty explanation in batchTranslateQuizInputSchema and default to empty string", () => {
+      const parsed = batchTranslateQuizInputSchema.safeParse({
+        question: "What is 2 + 2?",
+        options: { A: "3", B: "4", C: "5", D: "6" },
+        explanation: "",
+        language: "Taglish",
+      });
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        expect(parsed.data.explanation).toBe("");
+      }
+
+      const omitted = batchTranslateQuizInputSchema.safeParse({
+        question: "What is 2 + 2?",
+        options: { A: "3", B: "4", C: "5", D: "6" },
+        language: "Cebuano (Bisaya)",
+      });
+      expect(omitted.success).toBe(true);
+      if (omitted.success) {
+        expect(omitted.data.explanation).toBe("");
+      }
+    });
+  });
+
+  describe("Quiz Progress Beacon & MELCs Versioning (Feature 015)", () => {
+    it("should keep CURRENT_MELC_VERSION as melcs-v1 and set CURRENT_LESSON_MATERIAL_VERSION to melcs-v2", () => {
+      expect(CURRENT_MELC_VERSION).toBe("melcs-v1");
+      expect(CURRENT_LESSON_MATERIAL_VERSION).toBe("melcs-v2");
+    });
+
+    it("should accept valid quizSessionProgressBodySchema payloads", () => {
+      const valid = quizSessionProgressBodySchema.safeParse({
+        activeQuestionIndex: 4,
+        userAnswers: { "0": "A", "3": "D" },
+      });
+      expect(valid.success).toBe(true);
+    });
+
+    it("should reject negative activeQuestionIndex or out-of-range activeQuestionIndex (> 500)", () => {
+      expect(
+        quizSessionProgressBodySchema.safeParse({
+          activeQuestionIndex: -1,
+          userAnswers: { "0": "A" },
+        }).success
+      ).toBe(false);
+
+      expect(
+        quizSessionProgressBodySchema.safeParse({
+          activeQuestionIndex: 501,
+          userAnswers: { "0": "A" },
+        }).success
+      ).toBe(false);
+    });
+
+    it("should reject invalid answer keys or option letters in userAnswers", () => {
+      expect(
+        quizSessionProgressBodySchema.safeParse({
+          activeQuestionIndex: 0,
+          userAnswers: { abc: "A" },
+        }).success
+      ).toBe(false);
+
+      expect(
+        quizSessionProgressBodySchema.safeParse({
+          activeQuestionIndex: 0,
+          userAnswers: { "0": "E" },
+        }).success
+      ).toBe(false);
     });
   });
 });

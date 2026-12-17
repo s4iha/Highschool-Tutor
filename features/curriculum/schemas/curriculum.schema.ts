@@ -66,8 +66,16 @@ export const batchTranslateQuizInputSchema = z.object({
     C: z.string().min(1),
     D: z.string().min(1),
   }),
-  explanation: z.string().min(1),
+  explanation: z.string().default(""),
   language: z.enum(DIALECTS),
+});
+
+export const examDistributionStrategySchema = z.enum(["even", "melc_weighted", "random"]);
+
+export const examScopeSchema = z.enum(["lesson", "term"]);
+
+export const createTermExamSessionInputSchema = z.object({
+  subjectSlug: z.string().min(1),
 });
 
 export const recordAttemptInputSchema = z.object({
@@ -88,6 +96,14 @@ export const saveQuizProgressInputSchema = z.object({
   sessionId: z.string().min(1),
   activeQuestionIndex: z.number().int().min(0),
   userAnswers: z.record(z.string(), z.enum(["A", "B", "C", "D"])),
+});
+
+export const quizSessionProgressBodySchema = z.object({
+  activeQuestionIndex: z.number().int().min(0).max(500),
+  userAnswers: z.record(
+    z.string().regex(/^\d+$/, "Question index key must be a non-negative integer string"),
+    z.enum(["A", "B", "C", "D"])
+  ),
 });
 
 // -----------------------------------------------------------------------------
