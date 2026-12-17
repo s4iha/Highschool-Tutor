@@ -48,7 +48,7 @@ export function AdminSidebarLayout({ children }: AdminSidebarLayoutProps) {
       )}
 
       {/* 3. Main Body Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
+      <div className="flex-1 flex flex-col min-w-0 overflow-x-clip">
         {/* Top Header Bar with Breadcrumbs, Theme Toggle & Navigation Switcher */}
         <AdminHeader />
 

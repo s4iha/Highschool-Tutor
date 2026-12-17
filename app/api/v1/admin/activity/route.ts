@@ -8,7 +8,7 @@ export async function GET() {
 
   try {
     const data = await runAsAdmin(async (tx) => {
-      const [recentPayments, recentSubs, recentQuizzes] = await Promise.all([
+      const [recentPayments, recentSubs, recentStudyQuizzes, recentTermExams] = await Promise.all([
         tx.payment.findMany({
           take: 5,
           orderBy: { paidAt: "desc" },
@@ -28,6 +28,7 @@ export async function GET() {
           },
         }),
         tx.quizAttempt.findMany({
+          where: { mode: { not: "exam" } },
           take: 5,
           orderBy: { createdAt: "desc" },
           include: {
@@ -36,7 +37,63 @@ export async function GET() {
             },
           },
         }),
+        tx.quizSession?.findMany
+          ? tx.quizSession.findMany({
+              where: {
+                scope: "term",
+                mode: "exam",
+                completedAt: { not: null },
+              },
+              take: 5,
+              orderBy: { completedAt: "desc" },
+              include: {
+                user: {
+                  select: { id: true, name: true, email: true },
+                },
+              },
+            })
+          : Promise.resolve([]),
       ]);
+
+      const mergedQuizActivity = [
+        ...recentStudyQuizzes.map((q) => ({
+          id: q.id,
+          userName: q.user?.name || "Student",
+          subjectSlug: q.subjectSlug,
+          lessonTitle: q.lessonTitle,
+          score: q.score,
+          total: q.total,
+          mode: q.mode,
+          date: q.createdAt.toISOString(),
+          sortMs: q.createdAt.getTime(),
+        })),
+        ...recentTermExams.map((e) => {
+          const completed = e.completedAt ?? e.createdAt;
+          return {
+            id: e.id,
+            userName: e.user?.name || "Student",
+            subjectSlug: e.subjectSlug,
+            lessonTitle: e.lessonTitle || "Quarterly Exam",
+            score: e.score ?? 0,
+            total: e.total ?? e.questionCount,
+            mode: "exam",
+            date: completed.toISOString(),
+            sortMs: completed.getTime(),
+          };
+        }),
+      ]
+        .sort((a, b) => b.sortMs - a.sortMs)
+        .slice(0, 5)
+        .map(({ id, userName, subjectSlug, lessonTitle, score, total, mode, date }) => ({
+          id,
+          userName,
+          subjectSlug,
+          lessonTitle,
+          score,
+          total,
+          mode,
+          date,
+        }));
 
       return {
         payments: recentPayments.map((p) => ({
@@ -58,16 +115,7 @@ export async function GET() {
           amountPhp: s.amountPhp,
           date: s.createdAt.toISOString(),
         })),
-        quizAttempts: recentQuizzes.map((q) => ({
-          id: q.id,
-          userName: q.user?.name || "Student",
-          subjectSlug: q.subjectSlug,
-          lessonTitle: q.lessonTitle,
-          score: q.score,
-          total: q.total,
-          mode: q.mode,
-          date: q.createdAt.toISOString(),
-        })),
+        quizAttempts: mergedQuizActivity,
       };
     });
 
@@ -127,10 +175,10 @@ export async function GET() {
           {
             id: "quiz-1",
             userName: "Gabriel Silang",
-            subjectSlug: "general-mathematics",
-            lessonTitle: "Functions and Graphs",
-            score: 9,
-            total: 10,
+            subjectSlug: "g11-s1-genmath",
+            lessonTitle: "Semester Exam",
+            score: 27,
+            total: 30,
             mode: "exam",
             date: new Date(Date.now() - 1000 * 60 * 5).toISOString(),
           },

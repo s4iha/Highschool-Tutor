@@ -1,9 +1,21 @@
 import { prisma } from "@/lib/prisma";
 import { normalizeMelcSubjectSlug } from "@/features/curriculum/utils/melcs-registry";
+import type { ExamDistributionStrategy } from "@/features/curriculum/types/quiz-session.types";
 import {
   DEFAULT_PUBLIC_CONFIG,
   type PublicConfig,
 } from "../types/config.types";
+
+const VALID_STRATEGIES = new Set<ExamDistributionStrategy>(["even", "melc_weighted", "random"]);
+
+export function normalizeExamDistributionStrategy(
+  raw: unknown
+): ExamDistributionStrategy {
+  if (typeof raw === "string" && VALID_STRATEGIES.has(raw as ExamDistributionStrategy)) {
+    return raw as ExamDistributionStrategy;
+  }
+  return "even";
+}
 
 /**
  * Fetches authoritative global platform settings from AdminConfig, falling back
@@ -29,12 +41,16 @@ export async function getPublicPlatformConfig(): Promise<PublicConfig> {
       availableQuestionCounts: config.availableQuestionCounts ?? "5, 10, 15, 20",
       examModeQuestionCount: config.examModeQuestionCount ?? 30,
       examModeTimeLimitMinutes: config.examModeTimeLimitMinutes ?? 60,
+      examDistributionStrategy: normalizeExamDistributionStrategy(
+        (config as { examDistributionStrategy?: unknown }).examDistributionStrategy
+      ),
       gcashReceiverNumber: config.gcashReceiverNumber,
       gcashAccountName: config.gcashAccountName,
       mayaReceiverNumber: config.mayaReceiverNumber,
       mayaAccountName: config.mayaAccountName,
       enableAiTutorTrial: config.enableAiTutorTrial,
       promoDiscountPercent: config.promoDiscountPercent,
+      allowFreeTierAllAccess: config.allowFreeTierAllAccess ?? true,
     };
   } catch (error) {
     console.warn("Error fetching public platform config, using defaults:", error);

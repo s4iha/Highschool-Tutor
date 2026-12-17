@@ -25,12 +25,14 @@ const DEFAULT_CONFIG = {
   availableQuestionCounts: "5, 10, 15, 20",
   examModeQuestionCount: 30,
   examModeTimeLimitMinutes: 60,
+  examDistributionStrategy: "even",
   gcashReceiverNumber: "0917-888-4321",
   gcashAccountName: "HIGHSCHOOL TUTOR PH",
   mayaReceiverNumber: "0918-999-8765",
   mayaAccountName: "HIGHSCHOOL TUTOR PH",
   enableAiTutorTrial: true,
   promoDiscountPercent: 20,
+  allowFreeTierAllAccess: true,
 };
 
 export async function GET() {

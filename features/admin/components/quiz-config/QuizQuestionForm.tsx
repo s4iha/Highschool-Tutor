@@ -201,7 +201,7 @@ export function QuizQuestionForm({
 }: QuizQuestionFormProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl w-full max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-xl max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl p-4 sm:p-6">
         {open && (
           <QuizQuestionInnerForm
             key={question ? `${question.question}-${question.answer}` : "new"}

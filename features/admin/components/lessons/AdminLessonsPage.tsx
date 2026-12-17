@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { CANONICAL_SUBJECTS } from "@/features/curriculum/utils/curriculum-data";
+import { CURRENT_LESSON_MATERIAL_VERSION } from "@/features/curriculum/types/melcs.types";
 import { getLessonsAction } from "@/features/curriculum/actions/curriculum.actions";
 import {
   useAdminSubjectLessonMaterialsQuery,
@@ -451,10 +452,14 @@ export function AdminLessonsPage() {
                         <CheckCircle2 className="size-3" />
                         <span>Admin Curated</span>
                       </Badge>
-                    ) : saved?.melcVersion === "melcs-v1" ? (
+                    ) : saved?.melcVersion === CURRENT_LESSON_MATERIAL_VERSION ? (
                       <Badge className="bg-success/15 text-success border-success/30 text-[10px] font-semibold gap-1">
                         <CheckCircle2 className="size-3" />
-                        <span>MELCs v1</span>
+                        <span>MELCs v2</span>
+                      </Badge>
+                    ) : saved?.melcVersion === "melcs-v1" ? (
+                      <Badge variant="secondary" className="text-[10px] font-semibold gap-1">
+                        <span>Legacy / v1</span>
                       </Badge>
                     ) : isCurated ? (
                       <Badge variant="secondary" className="text-[10px] font-semibold gap-1">

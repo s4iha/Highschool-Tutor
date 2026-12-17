@@ -24,12 +24,14 @@ export const AdminConfigUpdateSchema = z.object({
     .min(0, "Time limit cannot be negative (0 = untimed)")
     .max(240, "Maximum exam time limit is 240 minutes")
     .optional(),
+  examDistributionStrategy: z.enum(["even", "melc_weighted", "random"]).optional(),
   gcashReceiverNumber: z.string().min(10, "Invalid GCash number format").optional(),
   gcashAccountName: z.string().min(2, "Account name required").optional(),
   mayaReceiverNumber: z.string().min(10, "Invalid Maya number format").optional(),
   mayaAccountName: z.string().min(2, "Account name required").optional(),
   enableAiTutorTrial: z.boolean().optional(),
   promoDiscountPercent: z.number().int().min(0).max(100).optional(),
+  allowFreeTierAllAccess: z.boolean().optional(),
 });
 
 export type AdminConfigUpdateInput = z.infer<typeof AdminConfigUpdateSchema>;
@@ -38,11 +40,13 @@ export const QuizGlobalSettingsSchema = AdminConfigUpdateSchema.pick({
   availableQuestionCounts: true,
   examModeQuestionCount: true,
   examModeTimeLimitMinutes: true,
+  examDistributionStrategy: true,
 }).refine(
   (data) =>
     data.availableQuestionCounts !== undefined ||
     data.examModeQuestionCount !== undefined ||
-    data.examModeTimeLimitMinutes !== undefined,
+    data.examModeTimeLimitMinutes !== undefined ||
+    data.examDistributionStrategy !== undefined,
   { message: "At least one quiz setting must be provided" }
 );
 

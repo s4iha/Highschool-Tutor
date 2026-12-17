@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import type { ExamDistributionStrategy } from "@/features/curriculum/types/quiz-session.types";
 import type {
   AnnouncementCreateInput,
   AnnouncementUpdateInput,
@@ -56,12 +57,14 @@ export interface AdminSettingsData {
   availableQuestionCounts: string;
   examModeQuestionCount: number;
   examModeTimeLimitMinutes: number;
+  examDistributionStrategy?: ExamDistributionStrategy;
   gcashReceiverNumber: string;
   gcashAccountName: string;
   mayaReceiverNumber: string;
   mayaAccountName: string;
   enableAiTutorTrial: boolean;
   promoDiscountPercent: number;
+  allowFreeTierAllAccess: boolean;
   updatedAt: string;
 }
 
@@ -729,6 +732,7 @@ export interface AdminQuizGlobalSettings {
   availableQuestionCounts: string;
   examModeQuestionCount: number;
   examModeTimeLimitMinutes: number;
+  examDistributionStrategy?: ExamDistributionStrategy;
 }
 
 export interface SubjectLessonOverrideItem {

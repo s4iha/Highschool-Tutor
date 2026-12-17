@@ -67,6 +67,7 @@ export function AdminDashboard() {
       maxFreeLessons: 3,
       gcashReceiverNumber: "0917-888-4321",
       mayaReceiverNumber: "0918-999-8765",
+      allowFreeTierAllAccess: true,
       ...settings,
       ...localFormData,
     };
@@ -482,6 +483,45 @@ export function AdminDashboard() {
                     />
                     <p className="text-[11px] text-muted-foreground">Full academic school year access (Save ₱589).</p>
                   </div>
+                </div>
+
+                {/* Free Tier All-Access Mode Toggle */}
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-border/70 bg-muted/30 p-3.5">
+                  <div className="space-y-1">
+                    <span className="text-xs sm:text-sm font-bold text-foreground">
+                      Free Tier All-Access Mode
+                    </span>
+                    <p className="text-[11px] text-muted-foreground">
+                      {(currentSettings.allowFreeTierAllAccess ?? true)
+                        ? `ON — Full-access trial for ${currentSettings.trialDurationDays ?? 30} days.`
+                        : `OFF — Limited Free Tier (${currentSettings.maxTrialSubjects ?? 3} subjects, Lessons 1–${currentSettings.maxFreeLessons ?? 3} free, no expiration).`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={currentSettings.allowFreeTierAllAccess ?? true}
+                    aria-label="Free Tier All-Access Mode"
+                    onClick={() =>
+                      setLocalFormData((prev) => ({
+                        ...prev,
+                        allowFreeTierAllAccess: !(currentSettings.allowFreeTierAllAccess ?? true),
+                      }))
+                    }
+                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      (currentSettings.allowFreeTierAllAccess ?? true)
+                        ? "bg-primary"
+                        : "bg-muted-foreground/30"
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none block size-5 rounded-full bg-background shadow-sm ring-0 transition-transform ${
+                        (currentSettings.allowFreeTierAllAccess ?? true)
+                          ? "translate-x-5"
+                          : "translate-x-0.5"
+                      }`}
+                    />
+                  </button>
                 </div>
 
                 {/* Guardrail Limits */}

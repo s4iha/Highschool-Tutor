@@ -71,7 +71,7 @@ export function AdminEnrollStudentModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="max-w-md rounded-3xl p-6">
+      <DialogContent className="sm:max-w-md rounded-3xl p-4 sm:p-6">
         <DialogHeader className="space-y-2">
           <div className="flex size-10 items-center justify-center rounded-2xl bg-primary/10 text-primary">
             <UserPlus className="size-5" />

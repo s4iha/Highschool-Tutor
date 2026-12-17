@@ -46,7 +46,7 @@ export function AdminHeader() {
         <button
           type="button"
           onClick={handleSidebarToggle}
-          className="p-1.5 sm:p-2 text-muted-foreground hover:bg-muted hover:text-foreground rounded-xl transition-colors shrink-0 cursor-pointer"
+          className="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 p-2 text-muted-foreground hover:bg-muted hover:text-foreground rounded-xl transition-colors shrink-0 flex items-center justify-center cursor-pointer"
           aria-label="Toggle navigation sidebar"
           title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
@@ -69,7 +69,7 @@ export function AdminHeader() {
           type="button"
           onClick={toggleTheme}
           aria-label="Toggle theme"
-          className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-card text-foreground hover:text-primary flex items-center justify-center border border-border shadow-2xs transition-colors cursor-pointer"
+          className="w-10 h-10 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-card text-foreground hover:text-primary flex items-center justify-center border border-border shadow-2xs transition-colors cursor-pointer"
         >
           {mounted && resolvedTheme === "dark" ? (
             <Sun className="w-4 h-4 text-amber-400" />

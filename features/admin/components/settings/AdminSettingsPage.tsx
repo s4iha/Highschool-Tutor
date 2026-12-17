@@ -49,6 +49,7 @@ export function AdminSettingsPage() {
       mayaAccountName: "HIGHSCHOOL TUTOR PH",
       enableAiTutorTrial: true,
       promoDiscountPercent: 20,
+      allowFreeTierAllAccess: true,
       ...settings,
       ...formData,
     };
@@ -192,6 +193,49 @@ export function AdminSettingsPage() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
+                {/* Free Tier All-Access Mode Master Toggle */}
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-border/70 bg-muted/30 p-3.5">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="free-tier-all-access-switch"
+                      className="text-xs sm:text-sm font-bold text-foreground cursor-pointer"
+                    >
+                      Free Tier All-Access Mode
+                    </label>
+                    <p className="text-[11px] text-muted-foreground leading-relaxed">
+                      {(currentSettings.allowFreeTierAllAccess ?? true)
+                        ? `ON — Full-Access Trial active for ${currentSettings.trialDurationDays ?? 30} days across all subjects, lessons, Official Exam Mode, and all dialects; locks after expiry.`
+                        : `OFF — Persistent Limited Free Tier active (no trial expiration): up to ${currentSettings.maxTrialSubjects ?? 3} subjects and Lessons 1–${currentSettings.maxFreeLessons ?? 3} free; Official Exam Mode, Lessons ${(currentSettings.maxFreeLessons ?? 3) + 1}+, and regional dialects require a Pass.`}
+                    </p>
+                  </div>
+                  <button
+                    id="free-tier-all-access-switch"
+                    type="button"
+                    role="switch"
+                    aria-checked={currentSettings.allowFreeTierAllAccess ?? true}
+                    aria-label="Free Tier All-Access Mode"
+                    onClick={() =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        allowFreeTierAllAccess: !(currentSettings.allowFreeTierAllAccess ?? true),
+                      }))
+                    }
+                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      (currentSettings.allowFreeTierAllAccess ?? true)
+                        ? "bg-primary"
+                        : "bg-muted-foreground/30"
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none block size-5 rounded-full bg-background shadow-sm ring-0 transition-transform ${
+                        (currentSettings.allowFreeTierAllAccess ?? true)
+                          ? "translate-x-5"
+                          : "translate-x-0.5"
+                      }`}
+                    />
+                  </button>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-foreground">
@@ -361,6 +405,36 @@ export function AdminSettingsPage() {
                       />
                       <p className="text-[11px] text-muted-foreground">
                         Default 60 mins (valid range: 0–240). Set 0 for untimed; timed exams auto-submit at 00:00.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <label
+                        htmlFor="admin-exam-distribution-strategy"
+                        className="text-xs font-semibold text-foreground"
+                      >
+                        Exam Distribution Strategy
+                      </label>
+                      <select
+                        id="admin-exam-distribution-strategy"
+                        value={currentSettings.examDistributionStrategy ?? "even"}
+                        onChange={(e) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            examDistributionStrategy: e.target.value as
+                              | "even"
+                              | "melc_weighted"
+                              | "random",
+                          }))
+                        }
+                        className="flex h-9 w-full rounded-xl border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      >
+                        <option value="even">Even (Default)</option>
+                        <option value="melc_weighted">MELC-Weighted</option>
+                        <option value="random">Random</option>
+                      </select>
+                      <p className="text-[11px] text-muted-foreground">
+                        Controls how quarter/semester exam items are distributed across lessons (Even splits equally, MELC-Weighted scales by competency count, Random draws from the combined pool).
                       </p>
                     </div>
                   </div>
