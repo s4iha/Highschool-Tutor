@@ -1,5 +1,121 @@
 # Project Backlog & Change Log
 
+## [2026-12-17]
+
+### Task 047 - Remove Eyebrow Badges & Fix Quiz Discard P2025 Race
+
+- **Summary of Changes Implemented**:
+  - Removed the `'Full Access Pass'` eyebrow badge for subscribed users in `features/curriculum/components/LessonList.tsx` while keeping non-subscribed trial/limited tier badges intact.
+  - Removed the `'Active: Grade <n> • Quarter <n>'` eyebrow badge (and unused `Badge` import) in `features/curriculum/components/GradeTermPicker.tsx`.
+  - Made `discardQuizSessionAction` (`features/curriculum/actions/quiz-session.actions.ts`) guard blank `sessionId` values and treat Prisma `P2025` / `"No record was found for a delete"` errors from `prisma.quizSession.delete` idempotently as `{ success: true }`.
+  - Synchronously cleared cached `["active-quiz-session"]` queries via `queryClient.setQueriesData({ queryKey: ["active-quiz-session"] }, null)` in `ActiveQuizResumptionCard.tsx` (`discardMutation.onSuccess`) alongside `invalidateQueries`.
+  - Added TDD unit coverage in `tests/unit/quizPersistence.test.ts` and `tests/unit/exam-history-and-header.test.tsx`, plus created `docs/tasks/TASK-047-remove-eyebrow-badges-and-fix-discard-p2025.md`.
+- **Key Files Modified / Added**:
+  - `features/curriculum/components/LessonList.tsx`, `features/curriculum/components/GradeTermPicker.tsx`, `features/curriculum/actions/quiz-session.actions.ts`, `features/curriculum/components/ActiveQuizResumptionCard.tsx`
+  - `tests/unit/quizPersistence.test.ts`, `tests/unit/exam-history-and-header.test.tsx`
+  - `docs/tasks/TASK-047-remove-eyebrow-badges-and-fix-discard-p2025.md`
+- **Verification Results**:
+  - `npx tsc --noEmit`: `0` errors
+  - `npm run lint`: `0` errors, `0` warnings
+  - `npm run test:unit`: `74` suites passed, `493` tests passed
+  - `npm run test:integration`: `8` suites passed, `30` tests passed
+  - `npm run build`: `280` routes compiled cleanly
+  - `CI=true PLAYWRIGHT_HOST=localhost PLAYWRIGHT_PORT=3100 npx playwright test`: `22` tests passed across Chromium (`1.4m`)
+
+### Task 046 - Free Tier All-Access Toggle, Single-CTA Action Consolidation & Mobile Viewport Polish
+
+- **Summary of Changes Implemented**:
+  - **Free Tier All-Access Mode Toggle & Dynamic Entitlements (US1)**: Added `allowFreeTierAllAccess Boolean @default(true)` to `AdminConfig` in `prisma/schema.prisma` with formal SQL migration `prisma/migrations/20261217110500_add_allow_free_tier_all_access/migration.sql` (preserving `update: {}` in `prisma/seed.ts` and `scripts/ensure-admin.ts`). Propagated `allowFreeTierAllAccess` across `PublicConfig` (`features/settings/types/config.types.ts`, `features/settings/lib/public-config.server.ts`), `GET /api/v1/config`, `GET`/`PATCH /api/v1/admin/settings`, `AdminConfigUpdateSchema` (`SUPER_ADMIN` only; isolated from `QuizGlobalSettingsSchema`), and `AdminSettingsData`. Parameterized `getTrialStatus` and `getTierEntitlements` (`StudentTierMode`: `"subscribed" | "full_trial" | "trial_expired" | "limited_free"`) in `features/curriculum/utils/tier-guardrails.ts` and extracted shared server context `features/curriculum/utils/tier-access.server.ts`. Closed direct-link subject-cap bypass in `getLessonMaterialAction` via `ensureSubjectEnrolledAction`, updated `curriculum.actions.ts`, `quiz-session.actions.ts`, all `/curriculum/**` SSR routes, and `app/api/cron/trial-reminders/route.ts` (`skippedAll: true` when OFF). Added `"Free Tier All-Access Mode"` switch (`role="switch"`) to `AdminSettingsPage.tsx` & `AdminDashboard.tsx`, and updated `TrialCountdownWidget.tsx`, `StudentDashboardView.tsx`, `SubjectCatalog.tsx`, `LessonList.tsx`, `LessonReaderView.tsx`, `QuizRunner.tsx`, `AITutorDrawer.tsx`, `SubjectScopeView.tsx`, `app/subjects/[slug]/page.tsx`, and Landing sections (`HeroSection`, `StatsBar`, `AcademicWorkflowDemo`, `TrialNoticeSection`, `CtaBanner`, `PopularSubjectsSection`, `TermsOfService`, `catalog-stats.ts`) while preserving `CATALOG_BASELINE_STATS`.
+  - **Consolidated 1 Primary Action + 1 `"Actions"` Menu (US2)**: Created shared `DropdownMenu` in `shared/components/ui/dropdown-menu.tsx` over `@base-ui/react/menu` (`collisionPadding={12}`, `align="end"`, `min-h-[44px] sm:min-h-9` targets). Consolidated `LessonReaderView.tsx` `[data-lesson-toolbar]`, `QuizRunner.tsx` Study Mode Row 2 bar (hidden in Exam Mode), `QuizRunner.tsx` completion footer, and `LessonList.tsx` header into **1 Primary Action + 1 `"Actions"` menu** across desktop and mobile.
+  - **Symmetrical Mobile Modal Gutters & Viewport Scroll Containment (US3)**: Hardened `DialogContent` (`shared/components/ui/dialog.tsx`) and `AlertDialogContent` (`components/ui/alert-dialog.tsx`) with symmetrical `left-4 right-4 max-sm:w-[calc(100vw-2rem)] max-sm:max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto p-4 sm:p-6` without entrance slide-transform conflicts, and normalized `"Take Quiz"`/`"Take Practice Quiz"` (`LessonList.tsx`, `LessonReaderView.tsx` with `pr-8` clearance) and 7 sibling dialogs (`AnnouncementModal`, `QuizQuestionForm`, `AdminEnrollStudentModal`, `OnboardingModal`, `AuthInterceptDialog`, `PaymentCelebrationDialog`, `ConfirmDialog`).
+  - **Centered Quiz/Exam Loading & Completion Cards (US4)**: Wrapped `QuizRunner.tsx` loading card (`[data-testid="quiz-loading-card"]`) and Practice Quiz completion card (`[data-testid="quiz-completion-card"]`) in vertical/horizontal viewport flex centering (`min-h-[calc(100dvh-8rem)]`), kept Term Exam completion centered cleanly above `<ExamReview />`, and centered `[data-testid="score-fraction"]` via `inline-flex items-baseline justify-center gap-1.5 tabular-nums`.
+  - **Docs Updated**: `docs/api-reference/api-endpoints.md`, `docs/architecture/system-architecture.md`, `docs/database-schema/prisma-schema-reference.md`, and `docs/tasks/TASK-046-free-tier-toggle-cta-mobile-centering.md`.
+- **Key Files Added / Modified**:
+  - `prisma/schema.prisma`, `prisma/migrations/20261217110500_add_allow_free_tier_all_access/migration.sql`, `prisma/seed.ts`, `scripts/ensure-admin.ts`
+  - `shared/components/ui/{dropdown-menu.tsx,dialog.tsx}`, `components/ui/alert-dialog.tsx`, `shared/components/ConfirmDialog.tsx`
+  - `features/settings/{types/config.types.ts,lib/public-config.server.ts}`, `features/admin/{schemas/adminSchemas.ts,hooks/useAdminPortal.ts,components/settings/AdminSettingsPage.tsx,components/AdminDashboard.tsx}`
+  - `features/curriculum/utils/{tier-guardrails.ts,tier-access.server.ts}`, `features/curriculum/actions/{curriculum.actions.ts,lesson-material.actions.ts,quiz-session.actions.ts}`, `features/curriculum/components/{SubjectCatalog,LessonList,LessonReaderView,QuizRunner,AITutorDrawer,SubjectScopeView}.tsx`
+  - `features/dashboard/components/{TrialCountdownWidget,StudentDashboardView}.tsx`, `features/landing/{types/landing.types.ts,schemas/landing-stats.schema.ts,constants/catalog-stats.ts,components/*}`
+  - `app/api/v1/{config/route.ts,admin/settings/route.ts}`, `app/api/cron/trial-reminders/route.ts`, `app/(dashboard)/curriculum/**`, `app/subjects/[slug]/page.tsx`
+  - `tests/unit/{tier-guardrails,auto-enrollment,admin-schemas,exam-history-and-header}.test.*`, `tests/unit/{dropdown-menu,free-tier-toggle-ui,consolidated-toolbars,mobile-modal-gutters,quiz-runner-centering}.test.tsx`
+  - `tests/integration/{public-config-sync,quiz-config-settings,free-tier-toggle-entitlements}.integration.test.ts`
+  - `tests/e2e/{free-tier-toggle-and-mobile-ui,lesson-reader-and-mobile-audit,quarterly-exam-review}.spec.ts`
+- **Verification Results**:
+  - `npx prisma migrate status`: 16 migrations found, `Database schema is up to date!`
+  - `npx tsc --noEmit`: `0` errors
+  - `npm run lint`: `0` errors, `0` warnings
+  - `npm run test:unit`: `74` suites passed, `491` tests passed
+  - `npm run test:integration`: `8` suites passed, `30` tests passed
+  - `npm run build`: `280` routes compiled cleanly
+  - `PLAYWRIGHT_HOST=localhost PLAYWRIGHT_PORT=3100 npx playwright test`: `22` tests passed across Chromium (`1.1m`)
+
+### Task 045 - Paginated Exam Review, Dedicated Exam History, Comprehensive Downloadable Lessons & Mobile Polish
+
+- **Summary of Changes Implemented**:
+  - **Paginated Exam Review & Unload Recovery (US1)**: Extended `features/curriculum/hooks/useExamReviewStore.ts` (`EXAM_REVIEW_PAGE_SIZE = 5`, `currentPage`, reset on `"Wrong only"` toggle and session change) and `features/curriculum/components/ExamReview.tsx` (`Previous`/`Next`, windowed page buttons with `aria-current="page"`, quick item-jump `<select>`, preserving 1-based `Item #N` badges, hiding pagination when `<= 5` or 100% empty-filter). Added `POST /api/v1/curriculum/quiz-sessions/[sessionId]/progress` (`app/api/v1/curriculum/quiz-sessions/[sessionId]/progress/route.ts` + `quizSessionProgressBodySchema`) and wired `QuizRunner.tsx` synchronous `latestProgressRef` flushing via `sendBeacon`/`keepalive` on `pagehide`/`visibilitychange`, conditional `beforeunload` warning, debounce cancellation on submit, and Study Mode `sessionId` URL sync via `window.history.replaceState`.
+  - **Dedicated Exam History & Subject Header Alignment (US2)**: Created `features/curriculum/components/ExamHistoryView.tsx` and `app/(dashboard)/curriculum/[slug]/exam/history/page.tsx` (Best Score, Latest Score, DepEd DO 015 s. 2026 grades, 10/page pagination, `"Review Answers"`, `"Retake Exam"` entitlement gating). Removed inline `<ExamHistoryCard />` from `LessonList.tsx`, aligned the desktop action row (`Take Quarterly Exam` / `Take Semester Exam`, `Exam History`, `Upgrade Plan`, `Sync`) with item/duration caption below, and deleted `ExamHistoryCard.tsx`.
+  - **Comprehensive `melcs-v2` Lessons, Full-Page Lesson Reader & Downloads (US3)**: Added `CURRENT_LESSON_MATERIAL_VERSION = "melcs-v2"` in `melcs.types.ts` (keeping `CachedLesson`/`CachedQuiz` at `CURRENT_MELC_VERSION = "melcs-v1"`), upgraded `buildLessonContentPrompt` (`gemini-service.ts`) and `buildMelcStudyGuideFallback` (`lesson-material.actions.ts`) to 6 comprehensive MELCs sections, auto-upgraded uncurated `"melcs-v1"`/`null` `LessonMaterial` rows while preserving `isAdminCurated: true`, updated `scripts/pregenerate-melcs-lessons.ts` & `AdminLessonsPage.tsx`, and built full-page `/curriculum/[slug]/lesson/[lesson]` (`LessonReaderView.tsx`, `lesson-sections.ts`, `lesson-export.ts`, `MarkdownRenderer.tsx` heading anchors/table wrappers, `@media print` light-mode CSS in `app/globals.css`). Removed and deleted `LessonReaderModal.tsx`.
+  - **Site-Wide `390×844` Mobile Polish (US4)**: Polished touch targets (`>= 44px`), `ThemeToggle` header clearance (`AuthPage.tsx`), `.katex-display` horizontal containment (`app/globals.css`), mobile filters (`SubjectCatalog.tsx`), drawer width (`AITutorDrawer.tsx`), `TranslationControls.tsx`, `StudentDashboardView.tsx`, `Navbar.tsx`, `HeroSection.tsx`, `AdminHeader.tsx`, and `AdminSidebarLayout.tsx`.
+  - **Docs Updated**: `docs/api-reference/api-endpoints.md`, `docs/architecture/system-architecture.md`, `docs/database-schema/prisma-schema-reference.md`, and `docs/tasks/TASK-045-exam-review-lessons-mobile.md`.
+- **Key Files Added / Modified**:
+  - `app/api/v1/curriculum/quiz-sessions/[sessionId]/progress/route.ts`
+  - `app/(dashboard)/curriculum/[slug]/{exam/history/page.tsx,lesson/[lesson]/page.tsx}`
+  - `app/globals.css`, `shared/components/ui/{MarkdownRenderer.tsx,AiPromptsFab.tsx}`, `shared/components/layout/Navbar.tsx`
+  - `features/curriculum/{actions/lesson-material.actions.ts,api/gemini-service.ts,components/ExamHistoryView.tsx,components/ExamReview.tsx,components/LessonList.tsx,components/LessonReaderView.tsx,components/QuizRunner.tsx,components/SubjectCatalog.tsx,components/TranslationControls.tsx,components/AITutorDrawer.tsx,hooks/useExamReviewStore.ts,schemas/curriculum.schema.ts,types/melcs.types.ts,utils/lesson-export.ts,utils/lesson-sections.ts}`
+  - `features/auth/components/AuthPage.tsx`, `features/landing/components/HeroSection.tsx`, `features/dashboard/components/{DashboardHeader.tsx,StudentDashboardView.tsx}`, `features/admin/components/{AdminHeader.tsx,AdminSidebarLayout.tsx,lessons/AdminLessonsPage.tsx}`, `scripts/pregenerate-melcs-lessons.ts`
+  - `tests/unit/{curriculum-schema.test.ts,lesson-export-and-sections.test.ts,exam-review.test.tsx,exam-history-and-header.test.tsx,melcs-prompts.test.ts,curation-protection.test.ts,singleFlightAndCacheShortCircuit.test.ts}`
+  - `tests/integration/quiz-progress-beacon-and-lesson-upgrade.integration.test.ts`
+  - `tests/e2e/{quarterly-exam-review.spec.ts,lesson-reader-and-mobile-audit.spec.ts}`
+- **Verification Results**:
+  - `npx tsc --noEmit`: `0` errors
+  - `npm run lint`: `0` errors, `0` warnings
+  - `npm run test:unit`: `69` suites passed, `468` tests passed
+  - `npm run test:integration`: `7` suites passed, `24` tests passed
+  - `npm run build`: `280` routes compiled cleanly
+  - `PLAYWRIGHT_HOST=localhost PLAYWRIGHT_PORT=3100 npx playwright test`: `18` tests passed across Chromium (`1.2m`)
+
+## [2026-12-16]
+
+### Task 044 - Mobile Quiz & Exam UI Polish (iPhone Viewport)
+
+- **Summary of Changes Implemented**:
+  - Fixed iOS `<select>` icon overlap in `features/curriculum/components/TranslationControls.tsx` by placing `Languages` and `ChevronDown` in a styled flex container with `appearance-none` on the native `<select>`.
+  - Reorganized `features/curriculum/components/QuizRunner.tsx` for narrow mobile screens (`390x844`): compact 2-row header (Row 1: `Lessons` back + Timer + Mode badge; Row 2: Dialect selector + `Ask AI Tutor` + `AI Study Prompts`), single-line truncated subject/lesson badge inside the card, natural page scrolling on mobile (`sm:`-only viewport height lock), sticky mobile bottom navigation (`Previous` / `Next` / `Finish & Submit` with safe-area bottom inset), and removed nested mobile route padding (`px-0 sm:px-6`) in `app/(dashboard)/curriculum/[slug]/{exam,quiz/[lesson]}/page.tsx`.
+  - Updated `features/curriculum/components/ExamReview.tsx` (stacking `Your answer` / `Correct answer` tags below option text on mobile), `features/curriculum/components/ExamHistoryCard.tsx`, and `features/curriculum/components/LessonList.tsx` (full-width responsive exam CTA on mobile).
+  - Added `390x844` iPhone viewport E2E test in `tests/e2e/quarterly-exam-review.spec.ts` and `PLAYWRIGHT_HOST` support in `playwright.config.ts`.
+- **Verification**:
+  - `npx tsc --noEmit`: `0` errors
+  - `npm run lint`: `0` errors, `0` warnings
+  - `npm run test:unit`: `67` suites passed, `448` tests passed
+  - `npm run test:integration`: `6` suites passed, `16` tests passed
+  - `npm run build`: `280` routes compiled cleanly
+  - `PLAYWRIGHT_HOST=localhost npx playwright test`: `15` tests passed across Chromium (`47.7s`)
+
+### Task 043 - Quarter/Semester-Wide Exam with End-of-Exam Answer Review
+
+- **Summary of Changes Implemented**:
+  - Replaced per-lesson Exam Mode with a quarter-wide (`"Take Quarterly Exam"` for JHS) and semester-wide (`"Take Semester Exam"` for SHS) exam entry point at the top of `LessonList.tsx` linking to `/curriculum/[slug]/exam`, removed Exam Mode from the per-lesson quiz mode dialog (Study Mode only), and added a redirect from `/curriculum/[slug]/quiz/[lesson]?mode=exam` to `/curriculum/[slug]/exam`.
+  - Applied single tracked Prisma migration `20261216065716_add_term_exam_scope_and_distribution_strategy` extending `QuizSession` (`scope`, nullable `lessonNumber`, `distributionStrategy`, composite index `[userId, subjectSlug, scope, completedAt]`) and `AdminConfig` (`examDistributionStrategy`, default `"even"`).
+  - Built pure exam distribution engine (`features/curriculum/utils/exam-distributor.ts` + `question-stem.ts`) supporting `even`, `melc_weighted` (Hamilton largest remainder with 0-MELC fallback weight `1`), and `random` strategies, cross-lesson stem deduplication, shortfall redistribution, and bounded concurrency (`3`) pool generation inside `createTermExamSessionAction`.
+  - Enforced pre-submission concealment of `answer`, `explanation`, `sourceLessonNumber`, `sourceLessonTitle`, AI Tutor, and AI Study Prompts during active exams (plus `batchTranslateQuizInputSchema` allowing empty explanations during active exam dialect translation); upon completion or deadline auto-finalization, `QuizRunner.tsx` renders DepEd DO 015 s. 2026 transmutation and `<ExamReview />` (`useExamReviewStore` Zustand `"Wrong only"` filter, `"No answer"` markers, source lesson badges, WCAG `>= 4.5:1` contrast).
+  - Added unlimited retakes, `getSubjectExamHistoryAction`, `getUserExamHistoryAction`, `useExamHistory.ts`, `<ExamHistoryCard />` (Best & Latest scores + `"Review Answers"` links), and `StudentDashboardView.tsx` exam history section, while hiding legacy per-lesson exam records (`QuizSession` `mode="exam", scope="lesson"` and `QuizAttempt` `mode="exam"`) across all 12 student, landing, and admin query sites.
+  - Added Super Admin `examDistributionStrategy` configuration across `/api/v1/config`, `/api/v1/admin/settings`, `/api/v1/admin/quiz-config/settings` (`403` on Standard `ADMIN` strategy `PATCH`), `AdminSettingsPage.tsx`, and `AdminQuizConfigPage.tsx`.
+- **Key Files Modified or Added**:
+  - `prisma/schema.prisma`, `prisma/migrations/20261216065716_add_term_exam_scope_and_distribution_strategy/migration.sql`
+  - `app/(dashboard)/curriculum/[slug]/exam/page.tsx`, `app/(dashboard)/curriculum/[slug]/quiz/[lesson]/page.tsx`
+  - `features/curriculum/{actions/quiz-session.actions.ts,actions/curriculum.actions.ts,api/gemini-service.ts,components/LessonList.tsx,components/QuizRunner.tsx,components/ExamReview.tsx,components/ExamHistoryCard.tsx,components/ActiveQuizResumptionCard.tsx,hooks/useExamReviewStore.ts,hooks/useExamHistory.ts,schemas/curriculum.schema.ts,types/curriculum.types.ts,types/quiz-session.types.ts,utils/exam-distributor.ts,utils/question-stem.ts}`
+  - `features/admin/{components/settings/AdminSettingsPage.tsx,components/quiz-config/AdminQuizConfigPage.tsx,hooks/useAdminPortal.ts,schemas/adminSchemas.ts}`, `app/api/v1/admin/{settings,quiz-config/settings,activity,metrics,students}/route.ts`, `features/settings/{lib/public-config.server.ts,types/config.types.ts}`, `features/dashboard/{actions/dashboard.actions.ts,components/StudentDashboardView.tsx}`, `features/landing/actions/get-landing-stats.action.ts`
+  - `tests/unit/{exam-distributor.test.ts,exam-review.test.tsx,exam-legacy-hiding.test.ts,exam-mode-config.test.ts,quiz-session-security.test.ts,curriculum-schema.test.ts,admin-schemas.test.ts,dashboard.test.ts,quizPersistence.test.ts}`, `tests/integration/{term-exam-session.integration.test.ts,quiz-config-settings.integration.test.ts,public-config-sync.integration.test.ts}`, `tests/e2e/quarterly-exam-review.spec.ts`
+  - `docs/tasks/TASK-043-quarterly-exam-review.md`, `docs/database-schema/prisma-schema-reference.md`, `docs/api-reference/api-endpoints.md`
+- **Verification**:
+  - `npx prisma migrate status`: `15 migrations found in prisma/migrations`, `Database schema is up to date!`
+  - `npx tsc --noEmit`: `0` errors
+  - `npm run lint`: `0` errors, `0` warnings
+  - `npm run test:unit`: `67` suites passed, `448` tests passed
+  - `npm run test:integration`: `6` suites passed, `16` tests passed
+  - `npm run build`: `280` routes compiled cleanly
+  - `PLAYWRIGHT_PORT=3100 npx playwright test`: `14` tests passed across Chromium (`1.1m`)
+
 ## [2026-12-15]
 
 ### Task 042 - Resilient Quiz & Lesson JSON Parsing and Generation Recovery
