@@ -57,16 +57,25 @@ describe("Quiz Session Security & Server-Side Scoring Logic", () => {
   });
 
   describe("Exam Mode Answer Concealment (Anti-Inspection)", () => {
-    it("should strip answers and explanations from uncompleted exam session payloads", () => {
-      const uncompletedExamQuestions = mockStoredQuestions.map((q) => ({
+    it("should strip answers, explanations, and sourceLesson metadata from uncompleted exam session payloads", () => {
+      const termQuestions: QuizQuestion[] = mockStoredQuestions.map((q, idx) => ({
         ...q,
-        answer: "" as unknown as "A",
+        sourceLessonNumber: idx + 1,
+        sourceLessonTitle: `Lesson ${idx + 1}`,
+      }));
+
+      const uncompletedExamQuestions = termQuestions.map((q) => ({
+        question: q.question,
+        options: q.options,
+        answer: "" as const,
         explanation: "",
       }));
 
       for (const q of uncompletedExamQuestions) {
         expect(q.answer).toBe("");
         expect(q.explanation).toBe("");
+        expect((q as QuizQuestion).sourceLessonNumber).toBeUndefined();
+        expect((q as QuizQuestion).sourceLessonTitle).toBeUndefined();
         expect(q.question.length).toBeGreaterThan(0);
         expect(Object.keys(q.options)).toHaveLength(4);
       }

@@ -38,6 +38,7 @@ describe("Admin Quiz Config Settings Endpoint Isolation (FR-002)", () => {
       availableQuestionCounts: "5, 10, 15, 20",
       examModeQuestionCount: 30,
       examModeTimeLimitMinutes: 60,
+      examDistributionStrategy: "even",
       monthlyPricePhp: 299,
       trialDurationDays: 30,
     });
@@ -46,7 +47,16 @@ describe("Admin Quiz Config Settings Endpoint Isolation (FR-002)", () => {
       availableQuestionCounts: data.availableQuestionCounts ?? "5, 10, 15, 20",
       examModeQuestionCount: data.examModeQuestionCount ?? 30,
       examModeTimeLimitMinutes: data.examModeTimeLimitMinutes ?? 60,
+      examDistributionStrategy: data.examDistributionStrategy ?? "even",
     }));
+  });
+
+  it("returns examDistributionStrategy on GET for both ADMIN and SUPER_ADMIN", async () => {
+    const route = await import("@/app/api/v1/admin/quiz-config/settings/route");
+    const res = await route.GET();
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(json.data.examDistributionStrategy).toBe("even");
   });
 
   it("updates only quiz settings and strips pricing/trial fields even if supplied by ADMIN", async () => {
@@ -61,6 +71,7 @@ describe("Admin Quiz Config Settings Endpoint Isolation (FR-002)", () => {
           examModeTimeLimitMinutes: 90,
           monthlyPricePhp: 0,
           trialDurationDays: 999,
+          allowFreeTierAllAccess: false,
         }),
       })
     );
@@ -70,5 +81,38 @@ describe("Admin Quiz Config Settings Endpoint Isolation (FR-002)", () => {
     expect(updateArg.data.examModeTimeLimitMinutes).toBe(90);
     expect(updateArg.data.monthlyPricePhp).toBeUndefined();
     expect(updateArg.data.trialDurationDays).toBeUndefined();
+    expect(updateArg.data.allowFreeTierAllAccess).toBeUndefined();
+  });
+
+  it("returns 403 Forbidden when Standard ADMIN attempts to PATCH examDistributionStrategy", async () => {
+    const route = await import("@/app/api/v1/admin/quiz-config/settings/route");
+    const res = await route.PATCH(
+      new NextRequest("http://localhost:3000/api/v1/admin/quiz-config/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          examDistributionStrategy: "melc_weighted",
+        }),
+      })
+    );
+    expect(res.status).toBe(403);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("allows SUPER_ADMIN to PATCH examDistributionStrategy with 200 OK", async () => {
+    (rbacServer.requireAdmin as jest.Mock).mockResolvedValue({
+      user: { id: "sa_1", role: "SUPER_ADMIN" },
+    });
+    const route = await import("@/app/api/v1/admin/quiz-config/settings/route");
+    const res = await route.PATCH(
+      new NextRequest("http://localhost:3000/api/v1/admin/quiz-config/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          examDistributionStrategy: "melc_weighted",
+        }),
+      })
+    );
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(json.data.examDistributionStrategy).toBe("melc_weighted");
   });
 });

@@ -1,5 +1,6 @@
 import {
   AdminConfigUpdateSchema,
+  QuizGlobalSettingsSchema,
   AdminEnrollStudentSchema,
   AnnouncementCreateSchema,
   AnnouncementUpdateSchema,
@@ -44,6 +45,63 @@ describe("Admin Portal Zod Schemas Validation", () => {
 
       const result = AdminConfigUpdateSchema.safeParse(invalidPayload);
       expect(result.success).toBe(false);
+    });
+
+    it("should accept valid examDistributionStrategy values and reject invalid ones", () => {
+      for (const strategy of ["even", "melc_weighted", "random"] as const) {
+        const res = AdminConfigUpdateSchema.safeParse({ examDistributionStrategy: strategy });
+        expect(res.success).toBe(true);
+      }
+
+      const invalid = AdminConfigUpdateSchema.safeParse({ examDistributionStrategy: "weighted_custom" });
+      expect(invalid.success).toBe(false);
+    });
+
+    it("should accept allowFreeTierAllAccess booleans and reject non-boolean values", () => {
+      const enabled = AdminConfigUpdateSchema.safeParse({ allowFreeTierAllAccess: true });
+      expect(enabled.success).toBe(true);
+      if (enabled.success) {
+        expect(enabled.data.allowFreeTierAllAccess).toBe(true);
+      }
+
+      const disabled = AdminConfigUpdateSchema.safeParse({ allowFreeTierAllAccess: false });
+      expect(disabled.success).toBe(true);
+      if (disabled.success) {
+        expect(disabled.data.allowFreeTierAllAccess).toBe(false);
+      }
+
+      const invalidType = AdminConfigUpdateSchema.safeParse({ allowFreeTierAllAccess: "yes" });
+      expect(invalidType.success).toBe(false);
+    });
+  });
+
+  describe("QuizGlobalSettingsSchema", () => {
+    it("should exclude allowFreeTierAllAccess from QuizGlobalSettingsSchema", () => {
+      const onlyToggle = QuizGlobalSettingsSchema.safeParse({
+        allowFreeTierAllAccess: false,
+      });
+      expect(onlyToggle.success).toBe(false);
+    });
+
+    it("should accept examDistributionStrategy alone or alongside quiz settings and reject invalid strategies", () => {
+      const onlyStrategy = QuizGlobalSettingsSchema.safeParse({
+        examDistributionStrategy: "melc_weighted",
+      });
+      expect(onlyStrategy.success).toBe(true);
+
+      const combined = QuizGlobalSettingsSchema.safeParse({
+        examModeQuestionCount: 40,
+        examDistributionStrategy: "random",
+      });
+      expect(combined.success).toBe(true);
+
+      const empty = QuizGlobalSettingsSchema.safeParse({});
+      expect(empty.success).toBe(false);
+
+      const invalid = QuizGlobalSettingsSchema.safeParse({
+        examDistributionStrategy: "invalid",
+      });
+      expect(invalid.success).toBe(false);
     });
   });
 

@@ -154,9 +154,33 @@ describe("Quiz State Auto-Persistence & Resumption (User Story 4)", () => {
             userId: mockUser.id,
             subjectSlug: "earth-and-life-science",
             completedAt: null,
+            NOT: { mode: "exam", scope: "lesson" },
           }),
         })
       );
+    });
+
+    it("should return scope='term' and lessonNumber=null for active quarterly/semester exam resumption", async () => {
+      (prisma.quizSession.findFirst as jest.Mock).mockResolvedValue({
+        id: "term_session_1",
+        userId: mockUser.id,
+        subjectSlug: "g7-q1-math",
+        scope: "term",
+        lessonNumber: null,
+        lessonTitle: "Quarterly Exam",
+        mode: "exam",
+        questionCount: 30,
+        activeQuestionIndex: 5,
+        userAnswers: { "0": "A", "1": "B" },
+        completedAt: null,
+        createdAt: new Date("2026-12-16T08:00:00Z"),
+      });
+
+      const res = await getActiveQuizSessionAction("g7-q1-math");
+      expect(res.success).toBe(true);
+      expect(res.activeSession?.scope).toBe("term");
+      expect(res.activeSession?.lessonNumber).toBeNull();
+      expect(res.activeSession?.lessonTitle).toBe("Quarterly Exam");
     });
 
     it("should return null if user is not authenticated", async () => {
@@ -201,6 +225,26 @@ describe("Quiz State Auto-Persistence & Resumption (User Story 4)", () => {
       expect(res.success).toBe(false);
       expect(res.error).toMatch(/unauthorized/i);
       expect(prisma.quizSession.delete).not.toHaveBeenCalled();
+    });
+
+    it("should succeed idempotently when delete throws Prisma P2025 record-not-found error", async () => {
+      (prisma.quizSession.findUnique as jest.Mock).mockResolvedValue({
+        id: "session_abc",
+        userId: mockUser.id,
+        completedAt: null,
+      });
+      const p2025Error = Object.assign(
+        new Error(
+          "Invalid `prisma.quizSession.delete()` invocation: An operation failed because it depends on one or more records that were required but not found. No record was found for a delete."
+        ),
+        { code: "P2025" }
+      );
+      (prisma.quizSession.delete as jest.Mock).mockRejectedValue(p2025Error);
+
+      const res = await discardQuizSessionAction("session_abc");
+
+      expect(res.success).toBe(true);
+      expect(res.error).toBeUndefined();
     });
   });
 

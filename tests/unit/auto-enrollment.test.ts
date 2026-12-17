@@ -131,4 +131,69 @@ describe("Auto-Enrollment & Subject Tier Limit Actions", () => {
     expect(res.enrolled).toBe(true);
     expect(prisma.trialSubject.create).toHaveBeenCalled();
   });
+
+  describe("Limited Free Tier Mode (allowFreeTierAllAccess: false)", () => {
+    it("allows >30-day unsubscribed accounts (and EXPIRED overrides) to enroll up to maxTrialSubjects", async () => {
+      (getCurrentUser as jest.Mock).mockResolvedValue({
+        id: "user-old-free",
+        role: "STUDENT",
+        subscription: { status: "EXPIRED" },
+      });
+      (prisma.trialSubject.findUnique as jest.Mock).mockResolvedValue(null);
+      (prisma.subscription.findFirst as jest.Mock).mockResolvedValue({
+        id: "sub-exp",
+        status: "EXPIRED",
+        expiresAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000),
+      });
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+        createdAt: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000),
+      });
+      (prisma.trialSubject.findMany as jest.Mock).mockResolvedValue([
+        { subjectSlug: "g7-t1-eng" },
+      ]);
+      (prisma.adminConfig.findFirst as jest.Mock).mockResolvedValue({
+        allowFreeTierAllAccess: false,
+        maxTrialSubjects: 3,
+        trialDurationDays: 30,
+      });
+      (prisma.trialSubject.create as jest.Mock).mockResolvedValue({
+        id: "trial-free-2",
+        userId: "user-old-free",
+        subjectSlug: "g7-t1-math",
+      });
+
+      const res = await ensureSubjectEnrolledAction("g7-t1-math");
+      expect(res.success).toBe(true);
+      expect(res.enrolled).toBe(true);
+      expect(prisma.trialSubject.create).toHaveBeenCalled();
+    });
+
+    it("rejects new un-enrolled subject beyond maxTrialSubjects with mode-accurate limited free message", async () => {
+      (getCurrentUser as jest.Mock).mockResolvedValue({
+        id: "user-capped-free",
+        role: "STUDENT",
+      });
+      (prisma.trialSubject.findUnique as jest.Mock).mockResolvedValue(null);
+      (prisma.subscription.findFirst as jest.Mock).mockResolvedValue(null);
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+        createdAt: new Date(Date.now() - 45 * 24 * 60 * 60 * 1000),
+      });
+      (prisma.trialSubject.findMany as jest.Mock).mockResolvedValue([
+        { subjectSlug: "g7-t1-eng" },
+        { subjectSlug: "g7-t1-sci" },
+        { subjectSlug: "g7-t1-math" },
+      ]);
+      (prisma.adminConfig.findFirst as jest.Mock).mockResolvedValue({
+        allowFreeTierAllAccess: false,
+        maxTrialSubjects: 3,
+        trialDurationDays: 30,
+      });
+
+      const res = await ensureSubjectEnrolledAction("g7-t1-fil");
+      expect(res.success).toBe(false);
+      expect(res.enrolled).toBe(false);
+      expect(res.error).toContain("maximum free subjects (3)");
+      expect(prisma.trialSubject.create).not.toHaveBeenCalled();
+    });
+  });
 });

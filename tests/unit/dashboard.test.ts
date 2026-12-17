@@ -108,7 +108,7 @@ describe("Dashboard Server Actions & Real-Time Aggregations", () => {
           lessonTitle: "Functions and Graphs",
           score: 10,
           total: 10, // 100% raw -> 100 transmuted
-          mode: "exam",
+          mode: "study",
           createdAt: new Date(),
         },
         {
@@ -118,7 +118,7 @@ describe("Dashboard Server Actions & Real-Time Aggregations", () => {
           lessonTitle: "Rational Functions",
           score: 6,
           total: 10, // 60% raw -> 75 transmuted (DepEd DO 015 s. 2026)
-          mode: "exam",
+          mode: "study",
           createdAt: new Date(Date.now() - 10000),
         },
       ]);
@@ -127,6 +127,11 @@ describe("Dashboard Server Actions & Real-Time Aggregations", () => {
       });
 
       const res = await getDashboardDataAction();
+      expect(prisma.quizAttempt.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ userId: "active-student-1", mode: { not: "exam" } }),
+        })
+      );
       expect(res.success).toBe(true);
       expect(res.data).toBeDefined();
 
