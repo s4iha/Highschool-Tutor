@@ -186,6 +186,15 @@ jobs:
       - name: Apply Tracked Prisma Migrations
         run: npx prisma migrate deploy
 
+      - name: Run Prisma Seed & Ensure Admin
+        env:
+          ADMIN_EMAIL: admin@highschooltutor.ph
+          ADMIN_PASSWORD: Admin2026!
+        run: |
+          npx prisma db seed
+          npx tsx scripts/ensure-admin.ts --reset-password
+          npx tsx scripts/seed-e2e-fixtures.ts
+
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
